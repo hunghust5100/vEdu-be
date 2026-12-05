@@ -1,0 +1,17 @@
+package com.edu.exam.security.rbac;
+
+/**
+ * Danh mục quyền chi tiết phục vụ phân quyền RBAC trong hệ thống.
+ */
+public enum Permission {
+    USER_READ,
+    USER_CREATE,
+    USER_UPDATE,
+    USER_DELETE,
+    USER_STATUS_UPDATE,
+    EXAM_READ,
+    EXAM_CREATE,
+    EXAM_UPDATE,
+    EXAM_DELETE,
+    OCR_RUN
+}

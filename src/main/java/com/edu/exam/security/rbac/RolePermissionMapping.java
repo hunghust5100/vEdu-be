@@ -1,0 +1,57 @@
+package com.edu.exam.security.rbac;
+
+import com.edu.exam.user.entity.UserRole;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+/**
+ * Ánh xạ tĩnh từ vai trò {@link UserRole} sang tập quyền {@link Permission} và {@link GrantedAuthority}.
+ */
+public final class RolePermissionMapping {
+
+    private static final Map<UserRole, Set<Permission>> ROLE_PERMISSIONS = buildMapping();
+
+    private RolePermissionMapping() {
+    }
+
+    private static Map<UserRole, Set<Permission>> buildMapping() {
+        EnumMap<UserRole, Set<Permission>> map = new EnumMap<>(UserRole.class);
+        map.put(UserRole.ADMIN, Collections.unmodifiableSet(EnumSet.allOf(Permission.class)));
+        map.put(
+                UserRole.TEACHER,
+                Collections.unmodifiableSet(EnumSet.of(
+                        Permission.EXAM_READ,
+                        Permission.EXAM_CREATE,
+                        Permission.EXAM_UPDATE,
+                        Permission.EXAM_DELETE,
+                        Permission.OCR_RUN
+                ))
+        );
+        map.put(
+                UserRole.STUDENT,
+                Collections.unmodifiableSet(EnumSet.of(Permission.EXAM_READ))
+        );
+        return Collections.unmodifiableMap(map);
+    }
+
+    public static Set<Permission> getPermissions(UserRole role) {
+        return ROLE_PERMISSIONS.getOrDefault(role, Set.of());
+    }
+
+    public static List<GrantedAuthority> getAuthorities(UserRole role) {
+        Set<Permission> permissions = getPermissions(role);
+        List<GrantedAuthority> authorities = new ArrayList<>(permissions.size() + 1);
+        authorities.add(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        for (Permission permission : permissions) {
+            authorities.add(new SimpleGrantedAuthority(permission.name()));
+        }
+        return Collections.unmodifiableList(authorities);
+    }
+}
