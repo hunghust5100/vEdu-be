@@ -51,6 +51,7 @@ public class JwtService {
             String jti,
             String iss,
             long iat,
+            long iatMs,
             long exp
     ) {
     }
@@ -108,6 +109,7 @@ public class JwtService {
                 jti,
                 jwtProperties.getIssuer(),
                 issuedAt.getEpochSecond(),
+                issuedAt.toEpochMilli(),
                 expiresAt.getEpochSecond()
         );
 
@@ -122,7 +124,7 @@ public class JwtService {
                 user.getRole(),
                 tokenType,
                 jti,
-                Instant.ofEpochSecond(payload.iat()),
+                Instant.ofEpochMilli(payload.iatMs()),
                 Instant.ofEpochSecond(payload.exp()),
                 payload.iss()
         );
@@ -133,6 +135,10 @@ public class JwtService {
         if (payload == null
                 || !jwtProperties.getIssuer().equals(payload.iss())
                 || !expectedTokenType.equals(payload.typ())
+                || payload.sub() == null
+                || payload.sub().isBlank()
+                || payload.role() == null
+                || payload.role().isBlank()
                 || payload.jti() == null
                 || payload.jti().isBlank()
                 || payload.username() == null
@@ -143,13 +149,16 @@ public class JwtService {
         try {
             UUID userId = UUID.fromString(payload.sub());
             UserRole role = UserRole.valueOf(payload.role());
+            Instant issuedAt = payload.iatMs() > 0
+                    ? Instant.ofEpochMilli(payload.iatMs())
+                    : Instant.ofEpochSecond(payload.iat());
             return new JwtClaims(
                     userId,
                     payload.username(),
                     role,
                     payload.typ(),
                     payload.jti(),
-                    Instant.ofEpochSecond(payload.iat()),
+                    issuedAt,
                     Instant.ofEpochSecond(payload.exp()),
                     payload.iss()
             );

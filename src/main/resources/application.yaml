@@ -46,3 +46,8 @@ app:
     full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:System Administrator}
   seed-demo-users:
     enabled: ${SEED_DEMO_USERS_ENABLED:true}
+  security:
+    login-lockout:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      lock-duration-minutes: ${LOGIN_LOCK_DURATION_MINUTES:30}
+      fail-window-minutes: ${LOGIN_FAIL_WINDOW_MINUTES:30}

@@ -1,9 +1,11 @@
 package com.edu.exam.user.service.impl;
 
 import com.edu.exam.common.response.PageResponse;
+import com.edu.exam.config.JwtProperties;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
 import com.edu.exam.exception.ResourceNotFoundException;
+import com.edu.exam.security.token.LoginAttemptService;
 import com.edu.exam.security.token.TokenStoreService;
 import com.edu.exam.user.dto.AdminResetPasswordRequest;
 import com.edu.exam.user.dto.ChangePasswordRequest;
@@ -19,6 +21,8 @@ import com.edu.exam.user.mapper.UserMapper;
 import com.edu.exam.user.repository.UserRepository;
 import com.edu.exam.user.repository.UserSpecification;
 import com.edu.exam.user.service.UserService;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -39,6 +43,8 @@ public class UserServiceImpl implements UserService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenStoreService tokenStoreService;
+    private final LoginAttemptService loginAttemptService;
+    private final JwtProperties jwtProperties;
 
     @Override
     @Transactional
@@ -125,7 +131,7 @@ public class UserServiceImpl implements UserService {
         user.setStatus(request.status());
         User saved = userRepository.save(user);
         if (request.status() != UserStatus.ACTIVE) {
-            tokenStoreService.revokeAllRefreshTokens(id);
+            revokeAllSessions(id);
         }
         return userMapper.toResponse(saved);
     }
@@ -144,7 +150,7 @@ public class UserServiceImpl implements UserService {
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        tokenStoreService.revokeAllRefreshTokens(id);
+        revokeAllSessions(id);
     }
 
     @Override
@@ -153,7 +159,19 @@ public class UserServiceImpl implements UserService {
         User user = findUserOrThrow(id);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
-        tokenStoreService.revokeAllRefreshTokens(id);
+        revokeAllSessions(id);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse unlockUser(UUID id) {
+        User user = findUserOrThrow(id);
+        loginAttemptService.unlock(id);
+        if (user.getStatus() == UserStatus.LOCKED) {
+            user.setStatus(UserStatus.ACTIVE);
+            user = userRepository.save(user);
+        }
+        return userMapper.toResponse(user);
     }
 
     @Override
@@ -161,7 +179,17 @@ public class UserServiceImpl implements UserService {
     public void deleteUser(UUID id) {
         User user = findUserOrThrow(id);
         userRepository.delete(user);
-        tokenStoreService.revokeAllRefreshTokens(id);
+        revokeAllSessions(id);
+        loginAttemptService.unlock(id);
+    }
+
+    private void revokeAllSessions(UUID userId) {
+        tokenStoreService.revokeAllRefreshTokens(userId);
+        tokenStoreService.markTokensInvalidBefore(
+                userId,
+                Instant.now(),
+                Duration.ofSeconds(jwtProperties.getAccessTokenExpirationSeconds())
+        );
     }
 
     private void validatePhoneAvailableForUpdate(String rawPhoneNumber, UUID id) {

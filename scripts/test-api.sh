@@ -127,7 +127,7 @@ doc = json.loads(sys.argv[1])
 if "openapi" not in doc:
     raise SystemExit("missing openapi version field")
 paths = doc.get("paths") or {}
-for required in ["/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/users", "/api/v1/test-rbac/admin-only"]:
+for required in ["/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/users", "/api/v1/users/{id}/unlock", "/api/v1/test-rbac/admin-only"]:
     if required not in paths:
         raise SystemExit(f"missing path {required} in OpenAPI spec")
 schemes = ((doc.get("components") or {}).get("securitySchemes") or {})
@@ -278,6 +278,55 @@ assert_status_and_code "Reusing rotated old refresh token fails" 401 AUTH_INVALI
 assert_status_and_code "Logout student rotated tokens" 200 SUCCESS POST "/api/v1/auth/logout" "$STUDENT_ACCESS_2" "{\"refreshToken\":\"$STUDENT_REFRESH_2\"}"
 assert_status_and_code "Blacklisted access token rejected on /auth/me" 401 AUTH_INVALID_TOKEN GET "/api/v1/auth/me" "$STUDENT_ACCESS_2"
 assert_status_and_code "Revoked refresh token rejected on /auth/refresh" 401 AUTH_INVALID_TOKEN POST "/api/v1/auth/refresh" "" "{\"refreshToken\":\"$STUDENT_REFRESH_2\"}"
+
+echo "=== 8. Checking 5-Fail 30-Min Lockout, Unlock, Token Cutoff & Logout Ownership ==="
+CREATE_RAW=$(http_call POST "/api/v1/users" "$ADMIN_ACCESS" '{"username":"locktest","email":"locktest@exam.local","password":"LockTest@123","fullName":"Lock Test User","role":"STUDENT"}')
+CREATE_STATUS=$(printf '%s\n' "$CREATE_RAW" | head -n1)
+CREATE_BODY=$(printf '%s\n' "$CREATE_RAW" | tail -n +2)
+[ "$CREATE_STATUS" = "201" ] || fail "Create temporary user locktest expected 201, got $CREATE_STATUS | body=$CREATE_BODY"
+LOCKTEST_ID=$(python3 -c '
+import json, sys
+print((json.loads(sys.argv[1]).get("data") or {})["id"])
+' "$CREATE_BODY")
+log_pass "Created temporary user locktest ($LOCKTEST_ID)"
+
+for attempt in 1 2 3 4; do
+  assert_status_and_code "Failed login attempt $attempt/5" 401 AUTH_INVALID_CREDENTIALS POST "/api/v1/auth/login" "" '{"identifier":"locktest","password":"wrong"}'
+done
+assert_status_and_code "5th failed login locks account for 30m" 423 AUTH_ACCOUNT_TEMPORARILY_LOCKED POST "/api/v1/auth/login" "" '{"identifier":"locktest","password":"wrong"}'
+assert_status_and_code "Correct password still blocked while temporarily locked" 423 AUTH_ACCOUNT_TEMPORARILY_LOCKED POST "/api/v1/auth/login" "" '{"identifier":"locktest","password":"LockTest@123"}'
+
+assert_status_and_code "Admin unlocks locktest early" 200 SUCCESS POST "/api/v1/users/$LOCKTEST_ID/unlock" "$ADMIN_ACCESS"
+mapfile -t LOCK_TOKENS_1 < <(login_and_extract locktest "LockTest@123" STUDENT)
+LOCK_ACCESS_1="${LOCK_TOKENS_1[0]}"
+LOCK_REFRESH_1="${LOCK_TOKENS_1[1]}"
+log_pass "Unlocked user locktest logged in successfully"
+
+assert_status_and_code "locktest attempts to revoke teacher refresh token on logout (ignored)" 200 SUCCESS POST "/api/v1/auth/logout" "$LOCK_ACCESS_1" "{\"refreshToken\":\"$TEACHER_REFRESH\"}"
+TREF_RAW=$(http_call POST "/api/v1/auth/refresh" "" "{\"refreshToken\":\"$TEACHER_REFRESH\"}")
+TREF_STATUS=$(printf '%s\n' "$TREF_RAW" | head -n1)
+TREF_BODY=$(printf '%s\n' "$TREF_RAW" | tail -n +2)
+[ "$TREF_STATUS" = "200" ] || fail "Teacher refresh token should remain valid after cross-user logout attempt, got $TREF_STATUS | body=$TREF_BODY"
+mapfile -t TEACHER_ROTATED < <(python3 -c '
+import json, sys
+data = (json.loads(sys.argv[1]).get("data") or {})
+print(data["accessToken"])
+print(data["refreshToken"])
+' "$TREF_BODY")
+TEACHER_ACCESS="${TEACHER_ROTATED[0]}"
+TEACHER_REFRESH="${TEACHER_ROTATED[1]}"
+log_pass "Logout ownership enforced (teacher refresh token unaffected)"
+
+mapfile -t LOCK_TOKENS_2 < <(login_and_extract locktest "LockTest@123" STUDENT)
+LOCK_ACCESS_2="${LOCK_TOKENS_2[0]}"
+assert_status_and_code "locktest changes password" 200 SUCCESS PATCH "/api/v1/auth/me/password" "$LOCK_ACCESS_2" '{"currentPassword":"LockTest@123","newPassword":"LockTest@456"}'
+assert_status_and_code "Old access token rejected immediately after password change" 401 AUTH_INVALID_TOKEN GET "/api/v1/auth/me" "$LOCK_ACCESS_2"
+
+mapfile -t LOCK_TOKENS_3 < <(login_and_extract locktest "LockTest@456" STUDENT)
+LOCK_ACCESS_3="${LOCK_TOKENS_3[0]}"
+assert_status_and_code "New access token after password change works" 200 SUCCESS GET "/api/v1/auth/me" "$LOCK_ACCESS_3"
+
+assert_status_and_code "Delete temporary user locktest" 200 SUCCESS DELETE "/api/v1/users/$LOCKTEST_ID" "$ADMIN_ACCESS"
 
 assert_status_and_code "Cleanup logout admin" 200 SUCCESS POST "/api/v1/auth/logout" "$ADMIN_ACCESS" "{\"refreshToken\":\"$ADMIN_REFRESH\"}"
 assert_status_and_code "Cleanup logout teacher" 200 SUCCESS POST "/api/v1/auth/logout" "$TEACHER_ACCESS" "{\"refreshToken\":\"$TEACHER_REFRESH\"}"

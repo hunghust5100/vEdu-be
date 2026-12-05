@@ -21,7 +21,7 @@ public interface AuthService {
 
     AuthResponse refresh(RefreshTokenRequest request);
 
-    void logout(String authorizationHeader, LogoutRequest request);
+    void logout(UUID currentUserId, String authorizationHeader, LogoutRequest request);
 
     UserResponse getMe(UUID currentUserId);
 

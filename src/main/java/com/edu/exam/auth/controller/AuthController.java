@@ -69,10 +69,11 @@ public class AuthController {
     @PostMapping("/logout")
     @Operation(summary = "Đăng xuất và thu hồi token")
     public ResponseEntity<ApiResponse<Void>> logout(
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestHeader(value = AppConstants.AUTHORIZATION_HEADER, required = false) String authHeader,
             @RequestBody(required = false) LogoutRequest request
     ) {
-        authService.logout(authHeader, request);
+        authService.logout(principal.getId(), authHeader, request);
         return ResponseEntity.ok(ApiResponse.okMessage("Logged out successfully"));
     }
 

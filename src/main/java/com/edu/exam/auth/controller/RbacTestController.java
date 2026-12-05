@@ -14,6 +14,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.GrantedAuthority;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Controller dùng để kiểm thử phân quyền RBAC theo vai trò/quyền và xử lý ngoại lệ tập trung.
  */
+@Profile("!prod")
 @RestController
 @RequestMapping(AppConstants.API_V1_PREFIX + "/test-rbac")
 @Tag(name = "RBAC & Exception Test", description = "Controller kiểm thử phân quyền RBAC và xử lý ngoại lệ")

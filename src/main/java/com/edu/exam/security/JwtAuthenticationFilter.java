@@ -73,6 +73,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (tokenStoreService.isAccessTokenBlacklisted(claims.jti())) {
                 throw new AppException(ErrorCode.AUTH_INVALID_TOKEN, "Token has been revoked");
             }
+            if (tokenStoreService.isTokenIssuedBeforeCutoff(claims.userId(), claims.issuedAt())) {
+                throw new AppException(ErrorCode.AUTH_INVALID_TOKEN, "Token has been invalidated");
+            }
 
             UserPrincipal principal = customUserDetailsService.loadUserById(claims.userId());
             if (principal.getStatus() == UserStatus.LOCKED) {

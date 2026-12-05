@@ -13,6 +13,7 @@ import com.edu.exam.exception.ErrorCode;
 import com.edu.exam.security.token.JwtClaims;
 import com.edu.exam.security.token.JwtService;
 import com.edu.exam.security.token.JwtService.GeneratedToken;
+import com.edu.exam.security.token.LoginAttemptService;
 import com.edu.exam.security.token.TokenStoreService;
 import com.edu.exam.user.dto.ChangePasswordRequest;
 import com.edu.exam.user.dto.CreateUserRequest;
@@ -47,6 +48,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final TokenStoreService tokenStoreService;
+    private final LoginAttemptService loginAttemptService;
 
     @Override
     @Transactional
@@ -77,11 +79,15 @@ public class AuthServiceImpl implements AuthService {
                 .or(() -> userRepository.findByEmailIgnoreCase(identifier))
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_INVALID_CREDENTIALS));
 
+        ensureUserActive(user);
+        loginAttemptService.checkNotTemporarilyLocked(user.getId());
+
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            loginAttemptService.recordFailedLogin(user.getId());
             throw new AppException(ErrorCode.AUTH_INVALID_CREDENTIALS);
         }
 
-        ensureUserActive(user);
+        loginAttemptService.resetFailures(user.getId());
         user.setLastLoginAt(Instant.now());
         User savedUser = userRepository.save(user);
         return issueTokensAndBuildResponse(savedUser);
@@ -94,7 +100,7 @@ public class AuthServiceImpl implements AuthService {
                 request.refreshToken().trim(),
                 JwtService.TOKEN_TYPE_REFRESH
         );
-        if (!tokenStoreService.isRefreshTokenValid(claims.userId(), claims.jti())) {
+        if (!tokenStoreService.consumeRefreshToken(claims.userId(), claims.jti())) {
             throw new AppException(ErrorCode.AUTH_INVALID_TOKEN, "Refresh token is invalid or revoked");
         }
 
@@ -102,12 +108,11 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_INVALID_TOKEN));
         ensureUserActive(user);
 
-        tokenStoreService.revokeRefreshToken(user.getId(), claims.jti());
         return issueTokensAndBuildResponse(user);
     }
 
     @Override
-    public void logout(String authorizationHeader, LogoutRequest request) {
+    public void logout(UUID currentUserId, String authorizationHeader, LogoutRequest request) {
         if (authorizationHeader != null && authorizationHeader.startsWith(AppConstants.BEARER_PREFIX)) {
             String accessToken = authorizationHeader.substring(AppConstants.BEARER_PREFIX.length()).trim();
             try {
@@ -115,8 +120,10 @@ public class AuthServiceImpl implements AuthService {
                         accessToken,
                         JwtService.TOKEN_TYPE_ACCESS
                 );
-                Duration remainingTtl = Duration.between(Instant.now(), accessClaims.expiresAt());
-                tokenStoreService.blacklistAccessToken(accessClaims.jti(), remainingTtl);
+                if (currentUserId.equals(accessClaims.userId())) {
+                    Duration remainingTtl = Duration.between(Instant.now(), accessClaims.expiresAt());
+                    tokenStoreService.blacklistAccessToken(accessClaims.jti(), remainingTtl);
+                }
             } catch (AppException ignored) {
             }
         }
@@ -127,7 +134,9 @@ public class AuthServiceImpl implements AuthService {
                         request.refreshToken().trim(),
                         JwtService.TOKEN_TYPE_REFRESH
                 );
-                tokenStoreService.revokeRefreshToken(refreshClaims.userId(), refreshClaims.jti());
+                if (currentUserId.equals(refreshClaims.userId())) {
+                    tokenStoreService.revokeRefreshToken(refreshClaims.userId(), refreshClaims.jti());
+                }
             } catch (AppException ignored) {
             }
         }

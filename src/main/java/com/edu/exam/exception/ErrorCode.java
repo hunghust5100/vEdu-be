@@ -61,6 +61,11 @@ public enum ErrorCode {
     AUTH_INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH_INVALID_TOKEN", "Invalid token"),
     AUTH_TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_EXPIRED", "Token has expired"),
     AUTH_ACCOUNT_LOCKED(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_LOCKED", "Account is locked"),
+    AUTH_ACCOUNT_TEMPORARILY_LOCKED(
+            HttpStatus.LOCKED,
+            "AUTH_ACCOUNT_TEMPORARILY_LOCKED",
+            "Account is temporarily locked due to too many failed login attempts"
+    ),
     AUTH_ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_DISABLED", "Account is not active");
 
     private final HttpStatus httpStatus;

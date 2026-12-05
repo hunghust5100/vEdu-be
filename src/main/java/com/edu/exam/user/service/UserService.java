@@ -44,5 +44,7 @@ public interface UserService {
 
     void resetPasswordByAdmin(UUID id, AdminResetPasswordRequest request);
 
+    UserResponse unlockUser(UUID id);
+
     void deleteUser(UUID id);
 }

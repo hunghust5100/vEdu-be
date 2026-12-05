@@ -139,6 +139,14 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.okMessage("Password reset successfully"));
     }
 
+    @PostMapping("/{id}/unlock")
+    @PreAuthorize("hasAuthority('USER_STATUS_UPDATE')")
+    @Operation(summary = "Mở khóa tài khoản bị khóa cứng hoặc khóa tạm 30 phút")
+    public ResponseEntity<ApiResponse<UserResponse>> unlockUser(@PathVariable UUID id) {
+        UserResponse response = userService.unlockUser(id);
+        return ResponseEntity.ok(ApiResponse.ok(response, "User unlocked successfully"));
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('USER_DELETE')")
     @Operation(summary = "Xóa người dùng theo ID")
