@@ -1,0 +1,60 @@
+package com.edu.exam.storage.entity;
+
+import java.util.Set;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Phân loại tệp tin nghiệp vụ kèm tiền tố đường dẫn trên S3, whitelist MIME/đuôi tệp và giới hạn dung lượng.
+ */
+@Getter
+@RequiredArgsConstructor
+public enum FileCategory {
+
+    EXAM_DOCUMENT(
+            "exam-documents",
+            100L * 1024 * 1024,
+            Set.of("application/pdf", "image/png", "image/jpeg", "image/webp"),
+            Set.of("pdf", "png", "jpg", "jpeg", "webp")
+    ),
+    OCR_IMAGE(
+            "ocr-images",
+            20L * 1024 * 1024,
+            Set.of("image/png", "image/jpeg", "image/webp"),
+            Set.of("png", "jpg", "jpeg", "webp")
+    ),
+    USER_AVATAR(
+            "user-avatars",
+            5L * 1024 * 1024,
+            Set.of("image/png", "image/jpeg", "image/webp"),
+            Set.of("png", "jpg", "jpeg", "webp")
+    ),
+    ATTACHMENT(
+            "attachments",
+            50L * 1024 * 1024,
+            Set.of(
+                    "application/pdf",
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ),
+            Set.of("pdf", "png", "jpg", "jpeg", "webp", "docx")
+    ),
+    EXPORT_FILE(
+            "exports",
+            100L * 1024 * 1024,
+            Set.of(
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/json",
+                    "application/zip"
+            ),
+            Set.of("pdf", "docx", "json", "zip")
+    );
+
+    private final String keyPrefix;
+    private final long maxSizeBytes;
+    private final Set<String> allowedContentTypes;
+    private final Set<String> allowedExtensions;
+}

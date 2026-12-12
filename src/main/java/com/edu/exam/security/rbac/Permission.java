@@ -13,5 +13,9 @@ public enum Permission {
     EXAM_CREATE,
     EXAM_UPDATE,
     EXAM_DELETE,
-    OCR_RUN
+    OCR_RUN,
+    FILE_UPLOAD,
+    FILE_READ,
+    FILE_DELETE,
+    FILE_MANAGE_ALL
 }

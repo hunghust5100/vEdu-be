@@ -1,0 +1,83 @@
+package com.edu.exam.storage.service;
+
+import com.edu.exam.common.response.PageResponse;
+import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.storage.dto.FileResponse;
+import com.edu.exam.storage.dto.PresignDownloadResponse;
+import com.edu.exam.storage.dto.PresignUploadRequest;
+import com.edu.exam.storage.dto.PresignUploadResponse;
+import com.edu.exam.storage.entity.FileCategory;
+import com.edu.exam.storage.entity.FileStatus;
+import com.edu.exam.storage.entity.FileVisibility;
+import com.edu.exam.storage.provider.DownloadedObject;
+import java.time.Duration;
+import java.util.UUID;
+import org.springframework.data.domain.Pageable;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * Hợp đồng dịch vụ quản lý lưu trữ, tải lên, tải xuống và phân quyền tệp tin trên Object Storage.
+ */
+public interface FileStorageService {
+
+    record FileDownloadPayload(
+            UUID fileId,
+            String originalFilename,
+            String contentType,
+            long sizeBytes,
+            String etag,
+            DownloadedObject downloadedObject
+    ) {
+    }
+
+    FileResponse uploadFile(
+            MultipartFile file,
+            FileCategory category,
+            FileVisibility visibility,
+            UserPrincipal actor
+    );
+
+    PresignUploadResponse createPresignedUpload(PresignUploadRequest request, UserPrincipal actor);
+
+    FileResponse confirmPresignedUpload(UUID fileId, UserPrincipal actor);
+
+    FileResponse getFileMetadata(UUID fileId, UserPrincipal actor);
+
+    PageResponse<FileResponse> searchFiles(
+            String keyword,
+            FileCategory category,
+            FileStatus status,
+            FileVisibility visibility,
+            UUID ownerId,
+            Pageable pageable,
+            UserPrincipal actor
+    );
+
+    PresignDownloadResponse generatePresignedDownload(
+            UUID fileId,
+            boolean inline,
+            Long ttlSeconds,
+            UserPrincipal actor
+    );
+
+    FileDownloadPayload downloadFile(UUID fileId, UserPrincipal actor);
+
+    void deleteFile(UUID fileId, UserPrincipal actor);
+
+    /**
+     * Sinh Presigned GET URL nội bộ (phục vụ truyền {@code file_url} sang ai-service khi chạy OCR).
+     */
+    String generateInternalDownloadUrl(UUID fileId, Duration ttl);
+
+    /**
+     * Lưu mảng byte nội bộ lên Object Storage (phục vụ lưu ảnh cắt OCR hoặc tệp xuất đề thi).
+     */
+    FileResponse uploadInternalBytes(
+            byte[] content,
+            String filename,
+            String contentType,
+            FileCategory category,
+            FileVisibility visibility,
+            UUID ownerId
+    );
+}

@@ -117,8 +117,8 @@ log_pass "Server is ready at $BASE_URL"
 
 echo "=== 1. Checking Swagger / OpenAPI ==="
 API_DOCS_RAW=$(http_call GET "/v3/api-docs")
-API_DOCS_STATUS=$(printf '%s\n' "$API_DOCS_RAW" | head -n1)
-API_DOCS_BODY=$(printf '%s\n' "$API_DOCS_RAW" | tail -n +2)
+API_DOCS_STATUS="${API_DOCS_RAW%%$'\n'*}"
+API_DOCS_BODY="${API_DOCS_RAW#*$'\n'}"
 [ "$API_DOCS_STATUS" = "200" ] || fail "GET /v3/api-docs expected 200, got $API_DOCS_STATUS | body=$API_DOCS_BODY"
 
 python3 -c '

@@ -19,6 +19,9 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * Bộ xử lý ngoại lệ tập trung, chuyển đổi các lỗi ứng dụng và framework sang chuẩn {@link ApiResponse}.
@@ -96,6 +99,36 @@ public class GlobalExceptionHandler {
             );
             default -> "Malformed request payload";
         };
+        return ResponseEntity
+                .status(ErrorCode.INVALID_REQUEST.getHttpStatus())
+                .body(ApiResponse.error(ErrorCode.INVALID_REQUEST, message, request.getRequestURI()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSizeExceeded(
+            MaxUploadSizeExceededException ex,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity
+                .status(ErrorCode.FILE_TOO_LARGE.getHttpStatus())
+                .body(ApiResponse.error(
+                        ErrorCode.FILE_TOO_LARGE,
+                        ErrorCode.FILE_TOO_LARGE.getMessage(),
+                        request.getRequestURI()
+                ));
+    }
+
+    @ExceptionHandler({
+            MissingServletRequestPartException.class,
+            MultipartException.class
+    })
+    public ResponseEntity<ApiResponse<Void>> handleMultipartExceptions(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        String message = ex instanceof MissingServletRequestPartException missing
+                ? String.format("Missing required multipart part '%s'", missing.getRequestPartName())
+                : "Invalid multipart file upload request";
         return ResponseEntity
                 .status(ErrorCode.INVALID_REQUEST.getHttpStatus())
                 .body(ApiResponse.error(ErrorCode.INVALID_REQUEST, message, request.getRequestURI()));

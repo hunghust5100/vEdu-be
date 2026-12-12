@@ -66,7 +66,36 @@ public enum ErrorCode {
             "AUTH_ACCOUNT_TEMPORARILY_LOCKED",
             "Account is temporarily locked due to too many failed login attempts"
     ),
-    AUTH_ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_DISABLED", "Account is not active");
+    AUTH_ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_DISABLED", "Account is not active"),
+
+    FILE_EMPTY(HttpStatus.BAD_REQUEST, "FILE_EMPTY", "Uploaded file must not be empty"),
+    FILE_TOO_LARGE(
+            HttpStatus.CONTENT_TOO_LARGE,
+            "FILE_TOO_LARGE",
+            "File size exceeds the maximum allowed limit"
+    ),
+    FILE_UNSUPPORTED_TYPE(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+            "FILE_UNSUPPORTED_TYPE",
+            "Unsupported file type"
+    ),
+    FILE_INVALID_NAME(HttpStatus.BAD_REQUEST, "FILE_INVALID_NAME", "Invalid file name"),
+    FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "File not found"),
+    FILE_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "FILE_INVALID_STATE",
+            "File is not in a valid state for this operation"
+    ),
+    FILE_CATEGORY_NOT_ALLOWED(
+            HttpStatus.FORBIDDEN,
+            "FILE_CATEGORY_NOT_ALLOWED",
+            "You do not have permission to upload files in this category"
+    ),
+    STORAGE_OPERATION_FAILED(
+            HttpStatus.BAD_GATEWAY,
+            "STORAGE_OPERATION_FAILED",
+            "Object storage operation failed"
+    );
 
     private final HttpStatus httpStatus;
     private final String code;

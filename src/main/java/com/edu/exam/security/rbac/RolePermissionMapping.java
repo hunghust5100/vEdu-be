@@ -31,12 +31,20 @@ public final class RolePermissionMapping {
                         Permission.EXAM_CREATE,
                         Permission.EXAM_UPDATE,
                         Permission.EXAM_DELETE,
-                        Permission.OCR_RUN
+                        Permission.OCR_RUN,
+                        Permission.FILE_UPLOAD,
+                        Permission.FILE_READ,
+                        Permission.FILE_DELETE
                 ))
         );
         map.put(
                 UserRole.STUDENT,
-                Collections.unmodifiableSet(EnumSet.of(Permission.EXAM_READ))
+                Collections.unmodifiableSet(EnumSet.of(
+                        Permission.EXAM_READ,
+                        Permission.FILE_UPLOAD,
+                        Permission.FILE_READ,
+                        Permission.FILE_DELETE
+                ))
         );
         return Collections.unmodifiableMap(map);
     }
