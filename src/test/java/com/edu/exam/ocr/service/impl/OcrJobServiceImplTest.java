@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,8 @@ import com.edu.exam.ocr.entity.OcrJobStatus;
 import com.edu.exam.ocr.repository.OcrJobRepository;
 import com.edu.exam.ocr.service.OcrExamImporter;
 import com.edu.exam.ocr.service.OcrWebhookVerifier;
+import com.edu.exam.outbox.entity.OutboxEventType;
+import com.edu.exam.outbox.service.OutboxService;
 import com.edu.exam.security.CustomUserDetailsService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.storage.dto.FileResponse;
@@ -41,8 +44,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,6 +70,9 @@ class OcrJobServiceImplTest {
     @Mock
     private CustomUserDetailsService customUserDetailsService;
 
+    @Mock
+    private OutboxService outboxService;
+
     private OcrWebhookVerifier webhookVerifier;
     private OcrJobServiceImpl service;
     private UserPrincipal teacher;
@@ -74,6 +84,13 @@ class OcrJobServiceImplTest {
         props.setPresignedFileTtlSeconds(3600);
         webhookVerifier = new OcrWebhookVerifier(props);
 
+        TransactionTemplate immediateTx = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
         service = new OcrJobServiceImpl(
                 ocrJobRepository,
                 aiServiceClient,
@@ -82,7 +99,9 @@ class OcrJobServiceImplTest {
                 ocrExamImporter,
                 fileStorageService,
                 customUserDetailsService,
-                JsonMapper.builder().build()
+                JsonMapper.builder().build(),
+                outboxService,
+                immediateTx
         );
 
         User user = User.builder()
@@ -98,10 +117,10 @@ class OcrJobServiceImplTest {
     }
 
     @Test
-    void submitOcrJob_validatesPdfAndDispatchesPresignedUrlToAiService() {
+    @SuppressWarnings("unchecked")
+    void submitOcrJob_asyncPublishesOutboxEventWithoutCallingAiServiceSynchronously() {
         UUID fileId = UUID.randomUUID();
         UUID localJobId = UUID.randomUUID();
-        UUID aiJobId = UUID.randomUUID();
 
         when(fileStorageService.getFileMetadata(fileId, teacher)).thenReturn(new FileResponse(
                 fileId, "DeToan.pdf", "application/pdf", 1024L,
@@ -113,24 +132,80 @@ class OcrJobServiceImplTest {
             j.setId(localJobId);
             return j;
         });
+
+        OcrJobResponse response = service.submitOcrJob(
+                new CreateOcrJobRequest(fileId, "default", "gemini-2.5-flash", "low", null, false, true),
+                teacher
+        );
+
+        assertThat(response.id()).isEqualTo(localJobId);
+        assertThat(response.aiJobId()).isNull();
+        assertThat(response.status()).isEqualTo(OcrJobStatus.QUEUED);
+        assertThat(response.autoImport()).isTrue();
+
+        verify(aiServiceClient, never()).enqueueOcrJob(any());
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(outboxService).publish(
+                eq("OCR_JOB"),
+                eq(localJobId),
+                eq(OutboxEventType.OCR_JOB_DISPATCH),
+                payloadCaptor.capture()
+        );
+        assertThat(payloadCaptor.getValue())
+                .containsEntry("ocrJobId", localJobId.toString())
+                .containsEntry("sourceFileId", fileId.toString())
+                .containsEntry("sourceFilename", "DeToan.pdf")
+                .containsEntry("configCode", "default")
+                .containsEntry("model", "gemini-2.5-flash")
+                .containsEntry("thinking", "low");
+    }
+
+    @Test
+    void submitOcrJob_syncCallsAiServiceOutsideTransactionAndUpdatesResult() {
+        UUID fileId = UUID.randomUUID();
+        UUID localJobId = UUID.randomUUID();
+        UUID aiJobId = UUID.randomUUID();
+
+        when(fileStorageService.getFileMetadata(fileId, teacher)).thenReturn(new FileResponse(
+                fileId, "DeToan.pdf", "application/pdf", 1024L,
+                "sha", "etag", FileCategory.EXAM_DOCUMENT, FileVisibility.PRIVATE, FileStatus.ACTIVE,
+                teacher.getId(), Instant.now(), Instant.now()
+        ));
+        OcrJob persisted = OcrJob.builder()
+                .sourceFileId(fileId)
+                .sourceFilename("DeToan.pdf")
+                .serviceCode("ocr")
+                .status(OcrJobStatus.QUEUED)
+                .autoImport(false)
+                .ownerId(teacher.getId())
+                .build();
+        persisted.setId(localJobId);
+
+        when(ocrJobRepository.saveAndFlush(any(OcrJob.class))).thenAnswer(inv -> {
+            OcrJob j = inv.getArgument(0);
+            j.setId(localJobId);
+            return j;
+        });
         when(fileStorageService.generateInternalDownloadUrl(eq(fileId), any()))
                 .thenReturn("http://localhost:9000/exam-files/DeToan.pdf?sig=xyz");
-        when(aiServiceClient.enqueueOcrJob(any(AiServiceRunRequest.class))).thenReturn(new AiServiceJobResponse(
-                aiJobId, localJobId.toString(), "ocr", "llm", "gemini-2.5-flash", "queued",
-                null, 0, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO, Map.of(), null, null, "pending",
-                Instant.now(), null
+        when(aiServiceClient.runOcrSync(any(AiServiceRunRequest.class))).thenReturn(new AiServiceJobResponse(
+                aiJobId, localJobId.toString(), "ocr", "llm", "gemini-2.5-flash", "succeeded",
+                Map.of("exam", Map.of("schemaVersion", "1.0", "meta", Map.of("title", "Sync Exam"), "sections", List.of())),
+                100, 200, 0, BigDecimal.ZERO, BigDecimal.ZERO, Map.of(), 1200, null, "none",
+                Instant.now(), Instant.now()
         ));
+        when(ocrJobRepository.findByIdAndDeletedAtIsNull(localJobId)).thenReturn(Optional.of(persisted));
         when(ocrJobRepository.save(any(OcrJob.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OcrJobResponse response = service.submitOcrJob(
-                new CreateOcrJobRequest(fileId, "default", null, null, null, false, true),
+                new CreateOcrJobRequest(fileId, "default", null, null, null, true, false),
                 teacher
         );
 
         assertThat(response.id()).isEqualTo(localJobId);
         assertThat(response.aiJobId()).isEqualTo(aiJobId);
-        assertThat(response.status()).isEqualTo(OcrJobStatus.QUEUED);
-        assertThat(response.autoImport()).isTrue();
+        assertThat(response.status()).isEqualTo(OcrJobStatus.SUCCEEDED);
+        verify(outboxService, never()).publish(any(), any(), any(), any());
     }
 
     @Test

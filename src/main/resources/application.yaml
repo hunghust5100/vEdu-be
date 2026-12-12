@@ -87,3 +87,12 @@ app:
     connect-timeout-seconds: ${AI_SERVICE_CONNECT_TIMEOUT_SECONDS:10}
     read-timeout-seconds: ${AI_SERVICE_READ_TIMEOUT_SECONDS:300}
     presigned-file-ttl-seconds: ${AI_SERVICE_PRESIGNED_FILE_TTL_SECONDS:3600}
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+    poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
+    batch-size: ${OUTBOX_BATCH_SIZE:20}
+    default-max-retries: ${OUTBOX_DEFAULT_MAX_RETRIES:5}
+    retry-base-delay-seconds: ${OUTBOX_RETRY_BASE_DELAY_SECONDS:5}
+    retry-max-delay-seconds: ${OUTBOX_RETRY_MAX_DELAY_SECONDS:300}
+    stale-lock-timeout-seconds: ${OUTBOX_STALE_LOCK_TIMEOUT_SECONDS:300}
+    processed-retention-days: ${OUTBOX_PROCESSED_RETENTION_DAYS:14}

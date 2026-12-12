@@ -28,6 +28,14 @@ public class AiServiceClient {
             new ParameterizedTypeReference<>() {
             };
 
+    private static final ParameterizedTypeReference<AiJobPageResponse> JOB_PAGE_TYPE =
+            new ParameterizedTypeReference<>() {
+            };
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    private record AiJobPageResponse(List<AiServiceJobResponse> items) {
+    }
+
     private final RestClient restClient;
 
     public AiServiceClient(@Qualifier("aiServiceRestClient") RestClient restClient) {
@@ -103,6 +111,32 @@ public class AiServiceClient {
             throw mapResponseException("Failed to fetch job '" + aiJobId + "' from AI service", ex);
         } catch (RestClientException ex) {
             throw mapConnectivityException("Unable to reach AI service to sync job '" + aiJobId + "'", ex);
+        }
+    }
+
+    /**
+     * Tra cứu job theo {@code external_id} trên {@code ai-service} để đảm bảo idempotency khi Outbox retry
+     * (tránh gửi trùng gây tốn token LLM nếu lần trước timeout sau khi AI Service đã nhận job).
+     */
+    public Optional<AiServiceJobResponse> findJobByExternalId(String serviceCode, String externalId) {
+        try {
+            AiJobPageResponse page = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/api/v1/jobs")
+                            .queryParam("service_code", serviceCode)
+                            .queryParam("external_id", externalId)
+                            .queryParam("limit", 1)
+                            .build())
+                    .retrieve()
+                    .body(JOB_PAGE_TYPE);
+            if (page == null || page.items() == null || page.items().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.ofNullable(page.items().getFirst());
+        } catch (RestClientResponseException ex) {
+            throw mapResponseException("Failed to lookup job by external_id '" + externalId + "'", ex);
+        } catch (RestClientException ex) {
+            throw mapConnectivityException("Unable to reach AI service to lookup external_id '" + externalId + "'", ex);
         }
     }
 

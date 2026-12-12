@@ -182,6 +182,17 @@ public enum ErrorCode {
             HttpStatus.UNAUTHORIZED,
             "WEBHOOK_SIGNATURE_INVALID",
             "Invalid webhook signature"
+    ),
+
+    OUTBOX_EVENT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "OUTBOX_EVENT_NOT_FOUND",
+            "Outbox event not found"
+    ),
+    OUTBOX_EVENT_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "OUTBOX_EVENT_INVALID_STATE",
+            "Outbox event is not in a valid state for this operation"
     );
 
     private final HttpStatus httpStatus;

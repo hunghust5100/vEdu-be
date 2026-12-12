@@ -58,6 +58,7 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll()
                         .requestMatchers(AppConstants.API_V1_PREFIX + "/users/**").hasRole("ADMIN")
+                        .requestMatchers(AppConstants.API_V1_PREFIX + "/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

@@ -4,6 +4,8 @@ import com.edu.exam.common.response.PageResponse;
 import com.edu.exam.config.StorageProperties;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
+import com.edu.exam.outbox.entity.OutboxEventType;
+import com.edu.exam.outbox.service.OutboxService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.rbac.Permission;
 import com.edu.exam.storage.dto.FileResponse;
@@ -69,6 +71,7 @@ public class FileStorageServiceImpl implements FileStorageService {
     private final FileValidationService fileValidationService;
     private final ObjectKeyGenerator objectKeyGenerator;
     private final StorageProperties storageProperties;
+    private final OutboxService outboxService;
 
     @Override
     @Transactional
@@ -312,10 +315,21 @@ public class FileStorageServiceImpl implements FileStorageService {
         StoredFile file = findNonDeletedOrThrow(fileId);
         assertCanModify(file, actor);
 
-        objectStorageClient.deleteObject(file.getBucket(), file.getObjectKey());
         file.setStatus(FileStatus.DELETED);
         file.setDeletedAt(Instant.now());
         storedFileRepository.save(file);
+
+        // Xóa vật lý trên S3/MinIO thông qua Transactional Outbox để đảm bảo atomicity và retry tự động
+        outboxService.publish(
+                "STORED_FILE",
+                file.getId(),
+                OutboxEventType.STORAGE_DELETE_OBJECT,
+                Map.of(
+                        "fileId", file.getId().toString(),
+                        "bucket", file.getBucket(),
+                        "objectKey", file.getObjectKey()
+                )
+        );
     }
 
     @Override

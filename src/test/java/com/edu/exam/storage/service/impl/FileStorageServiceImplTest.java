@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.edu.exam.config.StorageProperties;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
+import com.edu.exam.outbox.entity.OutboxEventType;
+import com.edu.exam.outbox.service.OutboxService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.storage.dto.FileResponse;
 import com.edu.exam.storage.dto.PresignUploadRequest;
@@ -51,6 +54,9 @@ class FileStorageServiceImplTest {
     @Mock
     private StoredFileRepository storedFileRepository;
 
+    @Mock
+    private OutboxService outboxService;
+
     private FileStorageServiceImpl fileStorageService;
 
     private UserPrincipal teacher;
@@ -69,7 +75,8 @@ class FileStorageServiceImplTest {
                 new StoredFileMapper(),
                 new FileValidationService(properties),
                 new ObjectKeyGenerator(),
-                properties
+                properties,
+                outboxService
         );
 
         teacher = createPrincipal(UserRole.TEACHER);
@@ -258,7 +265,17 @@ class FileStorageServiceImplTest {
                 .isEqualTo(ErrorCode.FORBIDDEN);
 
         fileStorageService.deleteFile(fileId, teacher);
-        verify(objectStorageClient).deleteObject("exam-files", teacherFile.getObjectKey());
+        verify(objectStorageClient, never()).deleteObject(any(), any());
+        verify(outboxService).publish(
+                eq("STORED_FILE"),
+                eq(fileId),
+                eq(OutboxEventType.STORAGE_DELETE_OBJECT),
+                eq(Map.of(
+                        "fileId", fileId.toString(),
+                        "bucket", "exam-files",
+                        "objectKey", teacherFile.getObjectKey()
+                ))
+        );
         assertThat(teacherFile.getStatus()).isEqualTo(FileStatus.DELETED);
         assertThat(teacherFile.getDeletedAt()).isNotNull();
     }

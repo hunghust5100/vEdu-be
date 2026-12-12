@@ -22,6 +22,8 @@ import com.edu.exam.ocr.repository.OcrJobSpecification;
 import com.edu.exam.ocr.service.OcrExamImporter;
 import com.edu.exam.ocr.service.OcrJobService;
 import com.edu.exam.ocr.service.OcrWebhookVerifier;
+import com.edu.exam.outbox.entity.OutboxEventType;
+import com.edu.exam.outbox.service.OutboxService;
 import com.edu.exam.security.CustomUserDetailsService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.rbac.Permission;
@@ -45,7 +47,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,6 +71,11 @@ public class OcrJobServiceImpl implements OcrJobService {
     private final FileStorageService fileStorageService;
     private final CustomUserDetailsService customUserDetailsService;
     private final JsonMapper jsonMapper;
+    private final OutboxService outboxService;
+    private final TransactionTemplate transactionTemplate;
+
+    private record PreparedSyncDispatch(UUID jobId, AiServiceRunRequest aiRequest) {
+    }
 
     @Override
     public List<AiServiceConfigResponse> listAvailableConfigs(boolean activeOnly) {
@@ -74,9 +83,106 @@ public class OcrJobServiceImpl implements OcrJobService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OcrJobResponse submitOcrJob(CreateOcrJobRequest request, UserPrincipal actor) {
-        FileResponse sourceFile = fileStorageService.getFileMetadata(request.sourceFileId(), actor);
+        if (!request.isSync()) {
+            return submitAsyncViaOutbox(request, actor);
+        }
+        return submitSyncOutsideTransaction(request, actor);
+    }
+
+    private OcrJobResponse submitAsyncViaOutbox(CreateOcrJobRequest request, UserPrincipal actor) {
+        return transactionTemplate.execute(status -> {
+            FileResponse sourceFile = validateActivePdfSource(request.sourceFileId(), actor);
+            OcrJob job = createQueuedOcrJob(sourceFile, request, actor);
+
+            Map<String, Object> outboxPayload = new LinkedHashMap<>();
+            outboxPayload.put("ocrJobId", job.getId().toString());
+            outboxPayload.put("sourceFileId", sourceFile.id().toString());
+            outboxPayload.put("sourceFilename", sourceFile.originalFilename());
+            String cleanConfigCode = trimToNull(request.configCode());
+            if (cleanConfigCode != null) {
+                outboxPayload.put("configCode", cleanConfigCode);
+            }
+            String cleanModel = trimToNull(request.model());
+            if (cleanModel != null) {
+                outboxPayload.put("model", cleanModel);
+            }
+            String cleanThinking = trimToNull(request.thinking());
+            if (cleanThinking != null) {
+                outboxPayload.put("thinking", cleanThinking);
+            }
+            if (request.extraConfig() != null && !request.extraConfig().isEmpty()) {
+                outboxPayload.put("extraConfig", request.extraConfig());
+            }
+
+            outboxService.publish(
+                    "OCR_JOB",
+                    job.getId(),
+                    OutboxEventType.OCR_JOB_DISPATCH,
+                    outboxPayload
+            );
+            return toResponse(job);
+        });
+    }
+
+    private OcrJobResponse submitSyncOutsideTransaction(CreateOcrJobRequest request, UserPrincipal actor) {
+        // TX #1: kiểm tra tệp nguồn, lưu OcrJob và sinh Presigned URL
+        PreparedSyncDispatch prepared = transactionTemplate.execute(status -> {
+            FileResponse sourceFile = validateActivePdfSource(request.sourceFileId(), actor);
+            OcrJob job = createQueuedOcrJob(sourceFile, request, actor);
+
+            String presignedFileUrl = fileStorageService.generateInternalDownloadUrl(
+                    sourceFile.id(),
+                    Duration.ofSeconds(aiServiceProperties.getPresignedFileTtlSeconds())
+            );
+
+            Map<String, Object> aiInput = new LinkedHashMap<>();
+            aiInput.put("file_url", presignedFileUrl);
+            aiInput.put("filename", sourceFile.originalFilename());
+            aiInput.put("exam_id", job.getId().toString());
+
+            AiJobOverrides overrides = buildOverrides(request.model(), request.thinking(), request.extraConfig());
+            AiServiceRunRequest aiRequest = new AiServiceRunRequest(
+                    job.getId().toString(),
+                    trimToNull(request.configCode()),
+                    aiInput,
+                    overrides
+            );
+            return new PreparedSyncDispatch(job.getId(), aiRequest);
+        });
+
+        // Gọi HTTP sang ai-service NGOÀI transaction để không giữ connection DB
+        AiServiceJobResponse aiResponse;
+        try {
+            aiResponse = aiServiceClient.runOcrSync(prepared.aiRequest());
+        } catch (RuntimeException ex) {
+            transactionTemplate.executeWithoutResult(status ->
+                    ocrJobRepository.findByIdAndDeletedAtIsNull(prepared.jobId()).ifPresent(job -> {
+                        job.setStatus(OcrJobStatus.FAILED);
+                        job.setErrorMessage(ex.getMessage());
+                        job.setCompletedAt(Instant.now());
+                        ocrJobRepository.save(job);
+                    })
+            );
+            throw ex;
+        }
+
+        // TX #2: cập nhật kết quả và auto-import nếu được bật
+        return transactionTemplate.execute(status -> {
+            OcrJob job = findNonDeletedOrThrow(prepared.jobId());
+            applyAiJobResponse(job, aiResponse);
+            job = ocrJobRepository.save(job);
+
+            if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
+                tryAutoImport(job, actor);
+            }
+            return toResponse(job);
+        });
+    }
+
+    private FileResponse validateActivePdfSource(UUID sourceFileId, UserPrincipal actor) {
+        FileResponse sourceFile = fileStorageService.getFileMetadata(sourceFileId, actor);
         if (sourceFile.status() != FileStatus.ACTIVE
                 || !"application/pdf".equalsIgnoreCase(sourceFile.contentType())) {
             throw new AppException(
@@ -84,7 +190,10 @@ public class OcrJobServiceImpl implements OcrJobService {
                     "OCR source file must be an ACTIVE PDF file (current type: " + sourceFile.contentType() + ")"
             );
         }
+        return sourceFile;
+    }
 
+    private OcrJob createQueuedOcrJob(FileResponse sourceFile, CreateOcrJobRequest request, UserPrincipal actor) {
         OcrJob job = OcrJob.builder()
                 .sourceFileId(sourceFile.id())
                 .sourceFilename(sourceFile.originalFilename())
@@ -95,42 +204,11 @@ public class OcrJobServiceImpl implements OcrJobService {
                 .autoImport(request.isAutoImport())
                 .ownerId(actor.getId())
                 .build();
-        job = ocrJobRepository.saveAndFlush(job);
-
-        String presignedFileUrl = fileStorageService.generateInternalDownloadUrl(
-                sourceFile.id(),
-                Duration.ofSeconds(aiServiceProperties.getPresignedFileTtlSeconds())
-        );
-
-        Map<String, Object> aiInput = new LinkedHashMap<>();
-        aiInput.put("file_url", presignedFileUrl);
-        aiInput.put("filename", sourceFile.originalFilename());
-        aiInput.put("exam_id", job.getId().toString());
-
-        AiJobOverrides overrides = buildOverrides(request.model(), request.thinking(), request.extraConfig());
-        AiServiceRunRequest aiRequest = new AiServiceRunRequest(
-                job.getId().toString(),
-                trimToNull(request.configCode()),
-                aiInput,
-                overrides
-        );
-
-        AiServiceJobResponse aiResponse = request.isSync()
-                ? aiServiceClient.runOcrSync(aiRequest)
-                : aiServiceClient.enqueueOcrJob(aiRequest);
-
-        applyAiJobResponse(job, aiResponse);
-        job = ocrJobRepository.save(job);
-
-        if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
-            tryAutoImport(job, actor);
-        }
-
-        return toResponse(job);
+        return ocrJobRepository.saveAndFlush(job);
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OcrJobResponse uploadAndSubmitOcrJob(
             MultipartFile file,
             String configCode,
@@ -178,24 +256,29 @@ public class OcrJobServiceImpl implements OcrJobService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OcrJobResponse syncOcrJob(UUID id, UserPrincipal actor) {
-        OcrJob job = findNonDeletedOrThrow(id);
-        assertCanAccess(job, actor);
+        UUID aiJobId = transactionTemplate.execute(status -> {
+            OcrJob job = findNonDeletedOrThrow(id);
+            assertCanAccess(job, actor);
+            if (job.getAiJobId() == null) {
+                throw new AppException(ErrorCode.OCR_JOB_INVALID_STATE, "OCR job has no remote aiJobId to sync");
+            }
+            return job.getAiJobId();
+        });
 
-        if (job.getAiJobId() == null) {
-            throw new AppException(ErrorCode.OCR_JOB_INVALID_STATE, "OCR job has no remote aiJobId to sync");
-        }
+        AiServiceJobResponse aiResponse = aiServiceClient.getJob(aiJobId);
 
-        AiServiceJobResponse aiResponse = aiServiceClient.getJob(job.getAiJobId());
-        applyAiJobResponse(job, aiResponse);
-        job = ocrJobRepository.save(job);
+        return transactionTemplate.execute(status -> {
+            OcrJob job = findNonDeletedOrThrow(id);
+            applyAiJobResponse(job, aiResponse);
+            job = ocrJobRepository.save(job);
 
-        if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
-            tryAutoImport(job, actor);
-        }
-
-        return toResponse(job);
+            if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
+                tryAutoImport(job, actor);
+            }
+            return toResponse(job);
+        });
     }
 
     @Override
