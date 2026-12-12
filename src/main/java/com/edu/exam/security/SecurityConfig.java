@@ -44,7 +44,8 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 AppConstants.API_V1_PREFIX + "/auth/register",
                                 AppConstants.API_V1_PREFIX + "/auth/login",
-                                AppConstants.API_V1_PREFIX + "/auth/refresh"
+                                AppConstants.API_V1_PREFIX + "/auth/refresh",
+                                AppConstants.API_V1_PREFIX + "/webhooks/ai-service"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,

@@ -11,6 +11,8 @@ import com.edu.exam.storage.entity.FileStatus;
 import com.edu.exam.storage.entity.FileVisibility;
 import com.edu.exam.storage.provider.DownloadedObject;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
@@ -80,4 +82,14 @@ public interface FileStorageService {
             FileVisibility visibility,
             UUID ownerId
     );
+
+    /**
+     * Xác thực hàng loạt các {@code fileId} media (ảnh/audio/video) được nhúng trong nội dung câu hỏi/đề thi.
+     */
+    void validateAccessibleMediaFiles(Map<UUID, String> expectedMimePrefixByFileId, UserPrincipal actor);
+
+    /**
+     * Sinh hàng loạt Presigned GET URL (inline) cho danh sách {@code fileId} chỉ trong 1 câu truy vấn DB.
+     */
+    Map<UUID, String> resolvePresignedUrls(Collection<UUID> fileIds, Duration ttl);
 }

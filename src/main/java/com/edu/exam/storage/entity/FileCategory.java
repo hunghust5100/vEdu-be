@@ -51,6 +51,24 @@ public enum FileCategory {
                     "application/zip"
             ),
             Set.of("pdf", "docx", "json", "zip")
+    ),
+    MEDIA_IMAGE(
+            "media/images",
+            20L * 1024 * 1024,
+            Set.of("image/png", "image/jpeg", "image/webp", "image/gif"),
+            Set.of("png", "jpg", "jpeg", "webp", "gif")
+    ),
+    MEDIA_AUDIO(
+            "media/audio",
+            50L * 1024 * 1024,
+            Set.of("audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4", "audio/webm"),
+            Set.of("mp3", "wav", "ogg", "m4a", "weba")
+    ),
+    MEDIA_VIDEO(
+            "media/video",
+            200L * 1024 * 1024,
+            Set.of("video/mp4", "video/webm", "video/ogg"),
+            Set.of("mp4", "webm", "ogv")
     );
 
     private final String keyPrefix;

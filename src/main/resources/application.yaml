@@ -27,8 +27,8 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: ${UPLOAD_MAX_FILE_SIZE:100MB}
-      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:105MB}
+      max-file-size: ${UPLOAD_MAX_FILE_SIZE:200MB}
+      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:205MB}
       file-size-threshold: 2MB
 
 springdoc:
@@ -66,7 +66,7 @@ app:
     presigned-download-ttl-seconds: ${STORAGE_PRESIGNED_DOWNLOAD_TTL:900}
     max-presigned-download-ttl-seconds: ${STORAGE_MAX_PRESIGNED_DOWNLOAD_TTL:3600}
     presigned-upload-ttl-seconds: ${STORAGE_PRESIGNED_UPLOAD_TTL:600}
-    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:104857600}
+    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:209715200}
     cleanup:
       enabled: ${STORAGE_CLEANUP_ENABLED:true}
       pending-expiration-hours: ${STORAGE_PENDING_EXPIRATION_HOURS:24}
@@ -80,3 +80,10 @@ app:
       path-style-access: ${S3_PATH_STYLE_ACCESS:true}
       auto-create-bucket: ${S3_AUTO_CREATE_BUCKET:true}
       init-fail-fast: ${S3_INIT_FAIL_FAST:false}
+  ai-service:
+    base-url: ${AI_SERVICE_BASE_URL:http://localhost:8001}
+    api-key: ${AI_SERVICE_API_KEY:change-me-admin-key}
+    webhook-secret: ${AI_SERVICE_WEBHOOK_SECRET:exam-ocr-webhook-secret-change-in-production}
+    connect-timeout-seconds: ${AI_SERVICE_CONNECT_TIMEOUT_SECONDS:10}
+    read-timeout-seconds: ${AI_SERVICE_READ_TIMEOUT_SECONDS:300}
+    presigned-file-ttl-seconds: ${AI_SERVICE_PRESIGNED_FILE_TTL_SECONDS:3600}

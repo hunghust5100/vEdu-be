@@ -95,6 +95,93 @@ public enum ErrorCode {
             HttpStatus.BAD_GATEWAY,
             "STORAGE_OPERATION_FAILED",
             "Object storage operation failed"
+    ),
+
+    CONTENT_INVALID(HttpStatus.BAD_REQUEST, "CONTENT_INVALID", "Invalid rich content blocks"),
+    MEDIA_REFERENCE_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "MEDIA_REFERENCE_INVALID",
+            "Referenced media file is invalid or inaccessible"
+    ),
+
+    QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "QUESTION_NOT_FOUND", "Question not found"),
+    QUESTION_INVALID_PAYLOAD(
+            HttpStatus.BAD_REQUEST,
+            "QUESTION_INVALID_PAYLOAD",
+            "Question payload does not match question type or validation rules"
+    ),
+    QUESTION_INVALID_ANSWER(
+            HttpStatus.BAD_REQUEST,
+            "QUESTION_INVALID_ANSWER",
+            "Question answer does not match question options or structure"
+    ),
+    QUESTION_IN_USE(
+            HttpStatus.CONFLICT,
+            "QUESTION_IN_USE",
+            "Question is currently used in one or more published exams"
+    ),
+
+    QUESTION_GROUP_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "QUESTION_GROUP_NOT_FOUND",
+            "Question group not found"
+    ),
+    QUESTION_GROUP_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "QUESTION_GROUP_INVALID",
+            "Invalid question group configuration"
+    ),
+    QUESTION_GROUP_IN_USE(
+            HttpStatus.CONFLICT,
+            "QUESTION_GROUP_IN_USE",
+            "Question group is currently used in one or more published exams"
+    ),
+
+    EXAM_NOT_FOUND(HttpStatus.NOT_FOUND, "EXAM_NOT_FOUND", "Exam not found"),
+    EXAM_SECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "EXAM_SECTION_NOT_FOUND", "Exam section not found"),
+    EXAM_SECTION_ITEM_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "EXAM_SECTION_ITEM_NOT_FOUND",
+            "Exam section item not found"
+    ),
+    EXAM_INVALID_STATE(HttpStatus.BAD_REQUEST, "EXAM_INVALID_STATE", "Invalid exam state transition"),
+    EXAM_INVALID_ITEM(HttpStatus.BAD_REQUEST, "EXAM_INVALID_ITEM", "Invalid exam section item"),
+
+    OCR_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "OCR_JOB_NOT_FOUND", "OCR job not found"),
+    OCR_JOB_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "OCR_JOB_INVALID_STATE",
+            "OCR job is not in a valid state for this operation"
+    ),
+    OCR_SOURCE_FILE_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "OCR_SOURCE_FILE_INVALID",
+            "OCR source file must be an active PDF document"
+    ),
+    OCR_ALREADY_IMPORTED(
+            HttpStatus.CONFLICT,
+            "OCR_ALREADY_IMPORTED",
+            "This OCR job has already been imported into an exam"
+    ),
+    OCR_IMPORT_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "OCR_IMPORT_INVALID",
+            "OCR output payload is invalid or incomplete for exam import"
+    ),
+    AI_SERVICE_UNAVAILABLE(
+            HttpStatus.BAD_GATEWAY,
+            "AI_SERVICE_UNAVAILABLE",
+            "AI service is currently unavailable"
+    ),
+    AI_SERVICE_ERROR(
+            HttpStatus.BAD_GATEWAY,
+            "AI_SERVICE_ERROR",
+            "AI service returned an error"
+    ),
+    WEBHOOK_SIGNATURE_INVALID(
+            HttpStatus.UNAUTHORIZED,
+            "WEBHOOK_SIGNATURE_INVALID",
+            "Invalid webhook signature"
     );
 
     private final HttpStatus httpStatus;

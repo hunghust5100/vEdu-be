@@ -35,8 +35,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -398,6 +403,87 @@ public class FileStorageServiceImpl implements FileStorageService {
             compensateDeleteObject(bucket, generatedKey.objectKey());
             throw ex;
         }
+    }
+
+    @Override
+    public void validateAccessibleMediaFiles(
+            Map<UUID, String> expectedMimePrefixByFileId,
+            UserPrincipal actor
+    ) {
+        if (expectedMimePrefixByFileId == null || expectedMimePrefixByFileId.isEmpty()) {
+            return;
+        }
+
+        List<StoredFile> foundFiles = storedFileRepository.findAllById(expectedMimePrefixByFileId.keySet());
+        Map<UUID, StoredFile> fileById = foundFiles.stream()
+                .collect(Collectors.toMap(StoredFile::getId, Function.identity()));
+
+        for (Map.Entry<UUID, String> entry : expectedMimePrefixByFileId.entrySet()) {
+            UUID fileId = entry.getKey();
+            String expectedPrefix = entry.getValue();
+
+            StoredFile storedFile = fileById.get(fileId);
+            if (storedFile == null || storedFile.getStatus() != FileStatus.ACTIVE) {
+                throw new AppException(
+                        ErrorCode.MEDIA_REFERENCE_INVALID,
+                        "Referenced file '" + fileId + "' does not exist or is not active"
+                );
+            }
+
+            if (actor != null
+                    && !hasManageAll(actor)
+                    && !storedFile.getOwnerId().equals(actor.getId())
+                    && storedFile.getVisibility() != FileVisibility.PUBLIC) {
+                throw new AppException(
+                        ErrorCode.MEDIA_REFERENCE_INVALID,
+                        "You do not have permission to attach file '" + fileId + "'"
+                );
+            }
+
+            if (expectedPrefix != null
+                    && !expectedPrefix.isBlank()
+                    && (storedFile.getContentType() == null
+                    || !storedFile.getContentType().startsWith(expectedPrefix))) {
+                throw new AppException(
+                        ErrorCode.MEDIA_REFERENCE_INVALID,
+                        String.format(
+                                "File '%s' has content type '%s', expected prefix '%s'",
+                                fileId,
+                                storedFile.getContentType(),
+                                expectedPrefix
+                        )
+                );
+            }
+        }
+    }
+
+    @Override
+    public Map<UUID, String> resolvePresignedUrls(Collection<UUID> fileIds, Duration ttl) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Duration effectiveTtl = (ttl != null && !ttl.isNegative() && !ttl.isZero())
+                ? ttl
+                : Duration.ofSeconds(storageProperties.getPresignedDownloadTtlSeconds());
+
+        List<StoredFile> files = storedFileRepository.findAllById(fileIds);
+        Map<UUID, String> resolved = new LinkedHashMap<>();
+        for (StoredFile file : files) {
+            if (file.getStatus() != FileStatus.ACTIVE) {
+                continue;
+            }
+            String disposition = buildContentDisposition(file.getOriginalFilename(), true);
+            String url = objectStorageClient.generatePresignedGetUrl(
+                    file.getBucket(),
+                    file.getObjectKey(),
+                    effectiveTtl,
+                    disposition,
+                    file.getContentType()
+            ).url();
+            resolved.put(file.getId(), url);
+        }
+        return resolved;
     }
 
     private StoredFile findNonDeletedOrThrow(UUID fileId) {

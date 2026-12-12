@@ -32,7 +32,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> PUBLIC_AUTH_POST_PATHS = Set.of(
             AppConstants.API_V1_PREFIX + "/auth/register",
             AppConstants.API_V1_PREFIX + "/auth/login",
-            AppConstants.API_V1_PREFIX + "/auth/refresh"
+            AppConstants.API_V1_PREFIX + "/auth/refresh",
+            AppConstants.API_V1_PREFIX + "/webhooks/ai-service"
     );
 
     private final JwtService jwtService;

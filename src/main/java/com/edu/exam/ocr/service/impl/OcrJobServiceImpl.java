@@ -1,0 +1,565 @@
+package com.edu.exam.ocr.service.impl;
+
+import com.edu.exam.common.response.PageResponse;
+import com.edu.exam.config.AiServiceProperties;
+import com.edu.exam.exam.dto.ExamFullResponse;
+import com.edu.exam.exception.AppException;
+import com.edu.exam.exception.ErrorCode;
+import com.edu.exam.ocr.client.AiServiceClient;
+import com.edu.exam.ocr.client.dto.AiServiceConfigResponse;
+import com.edu.exam.ocr.client.dto.AiServiceJobResponse;
+import com.edu.exam.ocr.client.dto.AiServiceRunRequest;
+import com.edu.exam.ocr.client.dto.AiServiceRunRequest.AiJobOverrides;
+import com.edu.exam.ocr.client.dto.AiWebhookPayload;
+import com.edu.exam.ocr.dto.CreateOcrJobRequest;
+import com.edu.exam.ocr.dto.ImportOcrExamRequest;
+import com.edu.exam.ocr.dto.OcrJobResponse;
+import com.edu.exam.ocr.dto.OcrJobSummaryResponse;
+import com.edu.exam.ocr.entity.OcrJob;
+import com.edu.exam.ocr.entity.OcrJobStatus;
+import com.edu.exam.ocr.repository.OcrJobRepository;
+import com.edu.exam.ocr.repository.OcrJobSpecification;
+import com.edu.exam.ocr.service.OcrExamImporter;
+import com.edu.exam.ocr.service.OcrJobService;
+import com.edu.exam.ocr.service.OcrWebhookVerifier;
+import com.edu.exam.security.CustomUserDetailsService;
+import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.security.rbac.Permission;
+import com.edu.exam.storage.dto.FileResponse;
+import com.edu.exam.storage.entity.FileCategory;
+import com.edu.exam.storage.entity.FileStatus;
+import com.edu.exam.storage.entity.FileVisibility;
+import com.edu.exam.storage.service.FileStorageService;
+import com.edu.exam.user.entity.UserRole;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Triển khai nghiệp vụ OCR: gửi tệp PDF qua Presigned URL sang {@code ai-service},
+ * nhận callback Webhook có xác thực HMAC-SHA256, đồng bộ chủ động và import sang Đề thi nháp.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class OcrJobServiceImpl implements OcrJobService {
+
+    private final OcrJobRepository ocrJobRepository;
+    private final AiServiceClient aiServiceClient;
+    private final AiServiceProperties aiServiceProperties;
+    private final OcrWebhookVerifier webhookVerifier;
+    private final OcrExamImporter ocrExamImporter;
+    private final FileStorageService fileStorageService;
+    private final CustomUserDetailsService customUserDetailsService;
+    private final JsonMapper jsonMapper;
+
+    @Override
+    public List<AiServiceConfigResponse> listAvailableConfigs(boolean activeOnly) {
+        return aiServiceClient.listOcrConfigs(activeOnly);
+    }
+
+    @Override
+    @Transactional
+    public OcrJobResponse submitOcrJob(CreateOcrJobRequest request, UserPrincipal actor) {
+        FileResponse sourceFile = fileStorageService.getFileMetadata(request.sourceFileId(), actor);
+        if (sourceFile.status() != FileStatus.ACTIVE
+                || !"application/pdf".equalsIgnoreCase(sourceFile.contentType())) {
+            throw new AppException(
+                    ErrorCode.OCR_SOURCE_FILE_INVALID,
+                    "OCR source file must be an ACTIVE PDF file (current type: " + sourceFile.contentType() + ")"
+            );
+        }
+
+        OcrJob job = OcrJob.builder()
+                .sourceFileId(sourceFile.id())
+                .sourceFilename(sourceFile.originalFilename())
+                .serviceCode("ocr")
+                .configCode(trimToNull(request.configCode()))
+                .model(trimToNull(request.model()))
+                .status(OcrJobStatus.QUEUED)
+                .autoImport(request.isAutoImport())
+                .ownerId(actor.getId())
+                .build();
+        job = ocrJobRepository.saveAndFlush(job);
+
+        String presignedFileUrl = fileStorageService.generateInternalDownloadUrl(
+                sourceFile.id(),
+                Duration.ofSeconds(aiServiceProperties.getPresignedFileTtlSeconds())
+        );
+
+        Map<String, Object> aiInput = new LinkedHashMap<>();
+        aiInput.put("file_url", presignedFileUrl);
+        aiInput.put("filename", sourceFile.originalFilename());
+        aiInput.put("exam_id", job.getId().toString());
+
+        AiJobOverrides overrides = buildOverrides(request.model(), request.thinking(), request.extraConfig());
+        AiServiceRunRequest aiRequest = new AiServiceRunRequest(
+                job.getId().toString(),
+                trimToNull(request.configCode()),
+                aiInput,
+                overrides
+        );
+
+        AiServiceJobResponse aiResponse = request.isSync()
+                ? aiServiceClient.runOcrSync(aiRequest)
+                : aiServiceClient.enqueueOcrJob(aiRequest);
+
+        applyAiJobResponse(job, aiResponse);
+        job = ocrJobRepository.save(job);
+
+        if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
+            tryAutoImport(job, actor);
+        }
+
+        return toResponse(job);
+    }
+
+    @Override
+    @Transactional
+    public OcrJobResponse uploadAndSubmitOcrJob(
+            MultipartFile file,
+            String configCode,
+            String model,
+            String thinking,
+            boolean sync,
+            boolean autoImport,
+            UserPrincipal actor
+    ) {
+        FileResponse uploaded = fileStorageService.uploadFile(
+                file,
+                FileCategory.EXAM_DOCUMENT,
+                FileVisibility.PRIVATE,
+                actor
+        );
+        return submitOcrJob(
+                new CreateOcrJobRequest(uploaded.id(), configCode, model, thinking, null, sync, autoImport),
+                actor
+        );
+    }
+
+    @Override
+    public OcrJobResponse getOcrJob(UUID id, UserPrincipal actor) {
+        OcrJob job = findNonDeletedOrThrow(id);
+        assertCanAccess(job, actor);
+        return toResponse(job);
+    }
+
+    @Override
+    public PageResponse<OcrJobSummaryResponse> searchOcrJobs(
+            String keyword,
+            OcrJobStatus status,
+            UUID sourceFileId,
+            Boolean imported,
+            UUID ownerId,
+            Pageable pageable,
+            UserPrincipal actor
+    ) {
+        UUID effectiveOwnerId = canManageAll(actor) ? ownerId : actor.getId();
+        Page<OcrJob> page = ocrJobRepository.findAll(
+                OcrJobSpecification.withFilters(keyword, status, sourceFileId, imported, effectiveOwnerId),
+                pageable
+        );
+        return PageResponse.from(page, this::toSummaryResponse);
+    }
+
+    @Override
+    @Transactional
+    public OcrJobResponse syncOcrJob(UUID id, UserPrincipal actor) {
+        OcrJob job = findNonDeletedOrThrow(id);
+        assertCanAccess(job, actor);
+
+        if (job.getAiJobId() == null) {
+            throw new AppException(ErrorCode.OCR_JOB_INVALID_STATE, "OCR job has no remote aiJobId to sync");
+        }
+
+        AiServiceJobResponse aiResponse = aiServiceClient.getJob(job.getAiJobId());
+        applyAiJobResponse(job, aiResponse);
+        job = ocrJobRepository.save(job);
+
+        if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
+            tryAutoImport(job, actor);
+        }
+
+        return toResponse(job);
+    }
+
+    @Override
+    @Transactional
+    public ExamFullResponse importExamFromOcrJob(UUID id, ImportOcrExamRequest request, UserPrincipal actor) {
+        OcrJob job = findNonDeletedOrThrow(id);
+        assertCanAccess(job, actor);
+
+        if (job.getImportedExamId() != null) {
+            throw new AppException(
+                    ErrorCode.OCR_ALREADY_IMPORTED,
+                    "OCR job has already been imported into exam '" + job.getImportedExamId() + "'"
+            );
+        }
+        if (job.getStatus() != OcrJobStatus.SUCCEEDED) {
+            throw new AppException(
+                    ErrorCode.OCR_JOB_INVALID_STATE,
+                    "Only SUCCEEDED OCR jobs can be imported (current status: " + job.getStatus() + ")"
+            );
+        }
+
+        Map<String, Object> examJson = resolveExamJsonForImport(job, request);
+        ExamFullResponse imported = ocrExamImporter.importExam(
+                examJson,
+                job.getAiJobId(),
+                job.getSourceFileId(),
+                stripPdfExtension(job.getSourceFilename()),
+                request,
+                actor
+        );
+
+        job.setImportedExamId(imported.id());
+        job.setImportedAt(Instant.now());
+        ocrJobRepository.save(job);
+        return imported;
+    }
+
+    @Override
+    @Transactional
+    public void deleteOcrJob(UUID id, UserPrincipal actor) {
+        OcrJob job = findNonDeletedOrThrow(id);
+        assertCanAccess(job, actor);
+
+        job.setDeletedAt(Instant.now());
+        ocrJobRepository.save(job);
+    }
+
+    @Override
+    @Transactional
+    public void handleAiWebhook(byte[] rawBody, String signatureHeader, String eventHeader) {
+        webhookVerifier.verifyOrThrow(rawBody, signatureHeader);
+
+        AiWebhookPayload payload;
+        try {
+            payload = jsonMapper.readValue(rawBody, AiWebhookPayload.class);
+        } catch (RuntimeException ex) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Malformed AI webhook JSON payload", ex);
+        }
+
+        Optional<OcrJob> maybeJob = resolveOcrJobFromWebhook(payload);
+        if (maybeJob.isEmpty()) {
+            log.info("Ignoring AI webhook for unknown external_id='{}', job_id='{}'",
+                    payload.externalId(), payload.jobId());
+            return;
+        }
+
+        OcrJob job = maybeJob.get();
+        if (payload.jobId() != null && job.getAiJobId() == null) {
+            job.setAiJobId(payload.jobId());
+        }
+        if (payload.pipelineType() != null) {
+            job.setPipelineType(payload.pipelineType());
+        }
+        if (payload.model() != null) {
+            job.setModel(payload.model());
+        }
+
+        OcrJobStatus nextStatus = resolveStatusFromWebhook(payload, eventHeader);
+        job.setStatus(nextStatus);
+        job.setErrorMessage(payload.error());
+
+        if (payload.output() != null) {
+            job.setRawOutput(payload.output());
+            job.setSchemaErrors(extractSchemaErrors(payload.output()));
+        }
+
+        if (payload.usage() != null) {
+            AiWebhookPayload.AiWebhookUsage usage = payload.usage();
+            if (usage.inputTokens() != null) {
+                job.setInputTokens(usage.inputTokens());
+            }
+            if (usage.outputTokens() != null) {
+                job.setOutputTokens(usage.outputTokens());
+            }
+            if (usage.cachedTokens() != null) {
+                job.setCachedTokens(usage.cachedTokens());
+            }
+            if (usage.credits() != null) {
+                job.setCredits(usage.credits());
+            }
+            if (usage.costUsd() != null) {
+                job.setCostUsd(usage.costUsd());
+            }
+            if (usage.usageMeta() != null) {
+                job.setUsageMeta(usage.usageMeta());
+            }
+            if (usage.durationMs() != null) {
+                job.setDurationMs(usage.durationMs());
+            }
+        }
+
+        if (nextStatus == OcrJobStatus.SUCCEEDED || nextStatus == OcrJobStatus.FAILED) {
+            job.setCompletedAt(payload.finishedAt() != null ? payload.finishedAt() : Instant.now());
+        }
+
+        job = ocrJobRepository.save(job);
+        log.info("Processed AI webhook event='{}' for ocrJobId={} (aiJobId={}, status={})",
+                payload.event(), job.getId(), job.getAiJobId(), job.getStatus());
+
+        if (job.isAutoImport() && job.getStatus() == OcrJobStatus.SUCCEEDED && job.getImportedExamId() == null) {
+            try {
+                UserPrincipal owner = customUserDetailsService.loadUserById(job.getOwnerId());
+                tryAutoImport(job, owner);
+            } catch (RuntimeException ex) {
+                log.warn("Auto-import failed after webhook for ocrJobId={}: {}", job.getId(), ex.getMessage());
+            }
+        }
+    }
+
+    private void tryAutoImport(OcrJob job, UserPrincipal owner) {
+        try {
+            Map<String, Object> examJson = resolveExamJsonForImport(job, null);
+            ExamFullResponse imported = ocrExamImporter.importExam(
+                    examJson,
+                    job.getAiJobId(),
+                    job.getSourceFileId(),
+                    stripPdfExtension(job.getSourceFilename()),
+                    null,
+                    owner
+            );
+            job.setImportedExamId(imported.id());
+            job.setImportedAt(Instant.now());
+            ocrJobRepository.save(job);
+            log.info("Auto-imported ocrJobId={} into draft examId={} (numericId={})",
+                    job.getId(), imported.id(), imported.numericId());
+        } catch (RuntimeException ex) {
+            log.warn("Auto-import skipped/failed for ocrJobId={}: {}", job.getId(), ex.getMessage());
+        }
+    }
+
+    private void applyAiJobResponse(OcrJob job, AiServiceJobResponse response) {
+        if (response.id() != null) {
+            job.setAiJobId(response.id());
+        }
+        if (response.pipelineType() != null) {
+            job.setPipelineType(response.pipelineType());
+        }
+        if (response.model() != null) {
+            job.setModel(response.model());
+        }
+        OcrJobStatus mappedStatus = OcrJobStatus.fromAiStatus(response.status());
+        job.setStatus(mappedStatus);
+        job.setErrorMessage(response.error());
+
+        if (response.output() != null) {
+            job.setRawOutput(response.output());
+            job.setSchemaErrors(extractSchemaErrors(response.output()));
+        }
+        if (response.inputTokens() != null) {
+            job.setInputTokens(response.inputTokens());
+        }
+        if (response.outputTokens() != null) {
+            job.setOutputTokens(response.outputTokens());
+        }
+        if (response.cachedTokens() != null) {
+            job.setCachedTokens(response.cachedTokens());
+        }
+        if (response.credits() != null) {
+            job.setCredits(response.credits());
+        }
+        if (response.costUsd() != null) {
+            job.setCostUsd(response.costUsd());
+        }
+        if (response.usageMeta() != null) {
+            job.setUsageMeta(response.usageMeta());
+        }
+        if (response.durationMs() != null) {
+            job.setDurationMs(response.durationMs());
+        }
+        if (mappedStatus == OcrJobStatus.SUCCEEDED || mappedStatus == OcrJobStatus.FAILED) {
+            job.setCompletedAt(response.finishedAt() != null ? response.finishedAt() : Instant.now());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> resolveExamJsonForImport(OcrJob job, ImportOcrExamRequest request) {
+        if (request != null && request.examOverride() != null && !request.examOverride().isEmpty()) {
+            return request.examOverride();
+        }
+        Map<String, Object> rawOutput = job.getRawOutput();
+        if (rawOutput == null || rawOutput.isEmpty()) {
+            throw new AppException(ErrorCode.OCR_IMPORT_INVALID, "OCR job has no output payload to import");
+        }
+        Object nestedExam = rawOutput.get("exam");
+        if (nestedExam instanceof Map<?, ?> examMap && !examMap.isEmpty()) {
+            return (Map<String, Object>) examMap;
+        }
+        if (rawOutput.containsKey("sections") && rawOutput.containsKey("meta")) {
+            return rawOutput;
+        }
+        throw new AppException(ErrorCode.OCR_IMPORT_INVALID, "OCR output does not contain an 'exam' payload");
+    }
+
+    private Optional<OcrJob> resolveOcrJobFromWebhook(AiWebhookPayload payload) {
+        if (payload.externalId() != null && !payload.externalId().isBlank()) {
+            try {
+                UUID localId = UUID.fromString(payload.externalId().trim());
+                Optional<OcrJob> byExternal = ocrJobRepository.findByIdAndDeletedAtIsNull(localId);
+                if (byExternal.isPresent()) {
+                    return byExternal;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // external_id không phải UUID nội bộ -> thử tra theo aiJobId
+            }
+        }
+        if (payload.jobId() != null) {
+            return ocrJobRepository.findByAiJobIdAndDeletedAtIsNull(payload.jobId());
+        }
+        return Optional.empty();
+    }
+
+    private OcrJobStatus resolveStatusFromWebhook(AiWebhookPayload payload, String eventHeader) {
+        if (payload.status() != null && !payload.status().isBlank()) {
+            return OcrJobStatus.fromAiStatus(payload.status());
+        }
+        String event = payload.event() != null ? payload.event() : eventHeader;
+        if ("job.completed".equalsIgnoreCase(event)) {
+            return OcrJobStatus.SUCCEEDED;
+        }
+        if ("job.failed".equalsIgnoreCase(event)) {
+            return OcrJobStatus.FAILED;
+        }
+        return OcrJobStatus.RUNNING;
+    }
+
+    private List<String> extractSchemaErrors(Map<String, Object> rawOutput) {
+        if (rawOutput == null) {
+            return List.of();
+        }
+        Object rawErrors = rawOutput.get("schema_errors");
+        if (!(rawErrors instanceof List<?> list)) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item != null) {
+                out.add(String.valueOf(item));
+            }
+        }
+        return out;
+    }
+
+    private AiJobOverrides buildOverrides(String model, String thinking, Map<String, Object> extraConfig) {
+        String cleanModel = trimToNull(model);
+        String cleanThinking = trimToNull(thinking);
+        Map<String, Object> cleanConfig = (extraConfig != null && !extraConfig.isEmpty()) ? extraConfig : null;
+        if (cleanModel == null && cleanThinking == null && cleanConfig == null) {
+            return null;
+        }
+        return new AiJobOverrides(cleanModel, cleanThinking, cleanConfig);
+    }
+
+    private OcrJob findNonDeletedOrThrow(UUID id) {
+        return ocrJobRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new AppException(ErrorCode.OCR_JOB_NOT_FOUND));
+    }
+
+    private void assertCanAccess(OcrJob job, UserPrincipal actor) {
+        if (canManageAll(actor) || job.getOwnerId().equals(actor.getId())) {
+            return;
+        }
+        throw new AppException(ErrorCode.FORBIDDEN, "You do not have permission to access this OCR job");
+    }
+
+    private boolean canManageAll(UserPrincipal actor) {
+        if (actor.getRole() == UserRole.ADMIN) {
+            return true;
+        }
+        return actor.getAuthorities().stream()
+                .anyMatch(auth -> Permission.EXAM_MANAGE_ALL.name().equals(auth.getAuthority()));
+    }
+
+    private OcrJobResponse toResponse(OcrJob job) {
+        return new OcrJobResponse(
+                job.getId(),
+                job.getAiJobId(),
+                job.getSourceFileId(),
+                job.getSourceFilename(),
+                job.getServiceCode(),
+                job.getConfigCode(),
+                job.getPipelineType(),
+                job.getModel(),
+                job.getStatus(),
+                job.isAutoImport(),
+                job.getRawOutput(),
+                job.getSchemaErrors() != null ? job.getSchemaErrors() : List.of(),
+                job.getUsageMeta(),
+                job.getInputTokens(),
+                job.getOutputTokens(),
+                job.getCachedTokens(),
+                job.getCredits() != null ? job.getCredits() : BigDecimal.ZERO,
+                job.getCostUsd() != null ? job.getCostUsd() : BigDecimal.ZERO,
+                job.getDurationMs(),
+                job.getErrorMessage(),
+                job.getImportedExamId(),
+                job.getImportedAt(),
+                job.getOwnerId(),
+                job.getCreatedAt(),
+                job.getUpdatedAt(),
+                job.getCompletedAt()
+        );
+    }
+
+    private OcrJobSummaryResponse toSummaryResponse(OcrJob job) {
+        return new OcrJobSummaryResponse(
+                job.getId(),
+                job.getAiJobId(),
+                job.getSourceFileId(),
+                job.getSourceFilename(),
+                job.getConfigCode(),
+                job.getPipelineType(),
+                job.getModel(),
+                job.getStatus(),
+                job.isAutoImport(),
+                job.getSchemaErrors() != null ? job.getSchemaErrors().size() : 0,
+                job.getInputTokens(),
+                job.getOutputTokens(),
+                job.getCostUsd() != null ? job.getCostUsd() : BigDecimal.ZERO,
+                job.getDurationMs(),
+                job.getErrorMessage(),
+                job.getImportedExamId(),
+                job.getImportedAt(),
+                job.getOwnerId(),
+                job.getCreatedAt(),
+                job.getCompletedAt()
+        );
+    }
+
+    private String stripPdfExtension(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return null;
+        }
+        String trimmed = filename.trim();
+        if (trimmed.toLowerCase().endsWith(".pdf")) {
+            return trimmed.substring(0, trimmed.length() - 4);
+        }
+        return trimmed;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

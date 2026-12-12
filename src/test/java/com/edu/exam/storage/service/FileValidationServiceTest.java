@@ -111,6 +111,34 @@ class FileValidationServiceTest {
     }
 
     @Test
+    void validateMagicBytesAndComputeSha256_acceptsGifAudioAndVideoMedia() {
+        byte[] gifBytes = "GIF89a\u0001\u0000\u0001\u0000".getBytes(StandardCharsets.ISO_8859_1);
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(gifBytes), "image/gif"
+        )).hasSize(64);
+
+        byte[] mp3Bytes = new byte[]{0x49, 0x44, 0x33, 0x03, 0x00, 0x00};
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(mp3Bytes), "audio/mpeg"
+        )).hasSize(64);
+
+        byte[] wavBytes = "RIFF\u0024\u0000\u0000\u0000WAVEfmt ".getBytes(StandardCharsets.ISO_8859_1);
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(wavBytes), "audio/wav"
+        )).hasSize(64);
+
+        byte[] mp4Bytes = new byte[]{0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D};
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(mp4Bytes), "video/mp4"
+        )).hasSize(64);
+
+        byte[] webmBytes = new byte[]{0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0x00};
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(webmBytes), "video/webm"
+        )).hasSize(64);
+    }
+
+    @Test
     void validateMagicBytesAndComputeSha256_rejectsSpoofedPdfContent() {
         byte[] fakePdf = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> validationService.validateMagicBytesAndComputeSha256(

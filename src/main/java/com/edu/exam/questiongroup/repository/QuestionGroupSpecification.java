@@ -1,0 +1,125 @@
+package com.edu.exam.questiongroup.repository;
+
+import com.edu.exam.content.model.ContentVisibility;
+import com.edu.exam.questiongroup.entity.QuestionGroup;
+import com.edu.exam.questiongroup.entity.QuestionGroupStatus;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaExpression;
+import org.springframework.data.jpa.domain.Specification;
+
+/**
+ * Bộ lọc động cho Ngân hàng Nhóm câu hỏi (tìm kiếm LIKE, khớp {@code numericId}, lọc tag và {@code excludeIds}).
+ */
+public final class QuestionGroupSpecification {
+
+    private QuestionGroupSpecification() {
+    }
+
+    public static Specification<QuestionGroup> withFilters(
+            String keyword,
+            Long numericId,
+            String subject,
+            String grade,
+            QuestionGroupStatus status,
+            ContentVisibility visibility,
+            String tag,
+            UUID ownerId,
+            UUID viewerId,
+            boolean canManageAll,
+            Collection<UUID> excludeIds
+    ) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (keyword != null && !keyword.isBlank()) {
+                String trimmed = keyword.trim();
+                String pattern = "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+                Predicate textMatch = cb.or(
+                        cb.like(cb.lower(root.get("title")), pattern, '\\'),
+                        cb.like(cb.lower(root.get("label")), pattern, '\\'),
+                        cb.like(cb.lower(root.get("plainText")), pattern, '\\')
+                );
+                Long parsedNumber = tryParsePositiveLong(trimmed);
+                if (parsedNumber != null) {
+                    predicates.add(cb.or(textMatch, cb.equal(root.get("numericId"), parsedNumber)));
+                } else {
+                    predicates.add(textMatch);
+                }
+            }
+
+            if (numericId != null) {
+                predicates.add(cb.equal(root.get("numericId"), numericId));
+            }
+            if (subject != null && !subject.isBlank()) {
+                String pattern = "%" + escapeLike(subject.trim().toLowerCase(Locale.ROOT)) + "%";
+                predicates.add(cb.like(cb.lower(root.get("subject")), pattern, '\\'));
+            }
+            if (grade != null && !grade.isBlank()) {
+                predicates.add(cb.equal(cb.lower(root.get("grade")), grade.trim().toLowerCase(Locale.ROOT)));
+            }
+
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            } else {
+                predicates.add(cb.notEqual(root.get("status"), QuestionGroupStatus.DELETED));
+            }
+
+            if (visibility != null) {
+                predicates.add(cb.equal(root.get("visibility"), visibility));
+            }
+
+            if (tag != null && !tag.isBlank()) {
+                String tagPattern = "%\"" + escapeLike(tag.trim().toLowerCase(Locale.ROOT)) + "\"%";
+                predicates.add(cb.like(
+                        cb.lower(((HibernateCriteriaBuilder) cb).cast((JpaExpression<?>) root.get("tags"), String.class)),
+                        tagPattern,
+                        '\\'
+                ));
+            }
+
+            if (canManageAll) {
+                if (ownerId != null) {
+                    predicates.add(cb.equal(root.get("ownerId"), ownerId));
+                }
+            } else {
+                Predicate ownOrPublic = cb.or(
+                        cb.equal(root.get("ownerId"), viewerId),
+                        cb.equal(root.get("visibility"), ContentVisibility.PUBLIC)
+                );
+                predicates.add(ownOrPublic);
+                if (ownerId != null) {
+                    predicates.add(cb.equal(root.get("ownerId"), ownerId));
+                }
+            }
+
+            if (excludeIds != null && !excludeIds.isEmpty()) {
+                predicates.add(cb.not(root.get("id").in(excludeIds)));
+            }
+
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private static Long tryParsePositiveLong(String value) {
+        String digits = value.startsWith("#") ? value.substring(1) : value;
+        try {
+            long parsed = Long.parseLong(digits);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static String escapeLike(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+}

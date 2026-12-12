@@ -27,15 +27,24 @@ public class FileValidationService {
     private static final int HEADER_INSPECTION_BYTES = 32;
     private static final int STREAM_BUFFER_SIZE = 8192;
 
-    private static final Map<String, String> EXTENSION_TO_MIME = Map.of(
-            "pdf", "application/pdf",
-            "png", "image/png",
-            "jpg", "image/jpeg",
-            "jpeg", "image/jpeg",
-            "webp", "image/webp",
-            "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "json", "application/json",
-            "zip", "application/zip"
+    private static final Map<String, String> EXTENSION_TO_MIME = Map.ofEntries(
+            Map.entry("pdf", "application/pdf"),
+            Map.entry("png", "image/png"),
+            Map.entry("jpg", "image/jpeg"),
+            Map.entry("jpeg", "image/jpeg"),
+            Map.entry("webp", "image/webp"),
+            Map.entry("gif", "image/gif"),
+            Map.entry("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            Map.entry("json", "application/json"),
+            Map.entry("zip", "application/zip"),
+            Map.entry("mp3", "audio/mpeg"),
+            Map.entry("wav", "audio/wav"),
+            Map.entry("ogg", "audio/ogg"),
+            Map.entry("m4a", "audio/mp4"),
+            Map.entry("weba", "audio/webm"),
+            Map.entry("mp4", "video/mp4"),
+            Map.entry("webm", "video/webm"),
+            Map.entry("ogv", "video/ogg")
     );
 
     private final StorageProperties storageProperties;
@@ -226,6 +235,15 @@ public class FileValidationService {
         if ("image/jpg".equals(mime)) {
             return "image/jpeg";
         }
+        if ("audio/mp3".equals(mime)) {
+            return "audio/mpeg";
+        }
+        if ("audio/x-wav".equals(mime) || "audio/wave".equals(mime)) {
+            return "audio/wav";
+        }
+        if ("audio/x-m4a".equals(mime)) {
+            return "audio/mp4";
+        }
         if ("application/octet-stream".equals(mime) && fallbackMime != null) {
             return fallbackMime;
         }
@@ -262,6 +280,44 @@ public class FileValidationService {
                     && header[9] == 0x45 // E
                     && header[10] == 0x42 // B
                     && header[11] == 0x50; // P
+            case "image/gif" -> length >= 6
+                    && header[0] == 0x47 // G
+                    && header[1] == 0x49 // I
+                    && header[2] == 0x46 // F
+                    && header[3] == 0x38 // 8
+                    && (header[4] == 0x37 || header[4] == 0x39) // 7 or 9
+                    && header[5] == 0x61; // a
+            case "audio/mpeg" -> (length >= 3
+                    && header[0] == 0x49 // I
+                    && header[1] == 0x44 // D
+                    && header[2] == 0x33) // 3
+                    || (length >= 2
+                    && (header[0] & 0xFF) == 0xFF
+                    && (header[1] & 0xE0) == 0xE0);
+            case "audio/wav" -> length >= 12
+                    && header[0] == 0x52 // R
+                    && header[1] == 0x49 // I
+                    && header[2] == 0x46 // F
+                    && header[3] == 0x46 // F
+                    && header[8] == 0x57 // W
+                    && header[9] == 0x41 // A
+                    && header[10] == 0x56 // V
+                    && header[11] == 0x45; // E
+            case "audio/ogg", "video/ogg" -> length >= 4
+                    && header[0] == 0x4F // O
+                    && header[1] == 0x67 // g
+                    && header[2] == 0x67 // g
+                    && header[3] == 0x53; // S
+            case "audio/mp4", "video/mp4" -> length >= 8
+                    && header[4] == 0x66 // f
+                    && header[5] == 0x74 // t
+                    && header[6] == 0x79 // y
+                    && header[7] == 0x70; // p
+            case "audio/webm", "video/webm" -> length >= 4
+                    && (header[0] & 0xFF) == 0x1A
+                    && (header[1] & 0xFF) == 0x45
+                    && (header[2] & 0xFF) == 0xDF
+                    && (header[3] & 0xFF) == 0xA3;
             case "application/zip",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ->
                     length >= 4
