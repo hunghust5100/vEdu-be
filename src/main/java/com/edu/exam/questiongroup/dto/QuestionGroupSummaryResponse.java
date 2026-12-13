@@ -2,6 +2,7 @@ package com.edu.exam.questiongroup.dto;
 
 import com.edu.exam.content.model.ContentVisibility;
 import com.edu.exam.questiongroup.entity.QuestionGroupStatus;
+import com.edu.exam.topic.dto.TopicBriefResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +21,7 @@ public record QuestionGroupSummaryResponse(
         BigDecimal defaultPoints,
         String subject,
         String grade,
+        TopicBriefResponse topic,
         List<String> tags,
         QuestionGroupStatus status,
         ContentVisibility visibility,

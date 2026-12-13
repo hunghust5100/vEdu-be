@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Yêu cầu tạo nhóm câu hỏi mới (có thể truyền sẵn danh sách câu hỏi con chọn từ ngân hàng hoặc tạo mới inline).
@@ -32,6 +33,8 @@ public record CreateQuestionGroupRequest(
 
         @Size(max = 50, message = "Grade must not exceed 50 characters")
         String grade,
+
+        UUID topicId,
 
         List<String> tags,
 

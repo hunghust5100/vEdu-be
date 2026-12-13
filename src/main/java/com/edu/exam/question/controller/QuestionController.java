@@ -15,6 +15,7 @@ import com.edu.exam.question.entity.QuestionStatus;
 import com.edu.exam.question.entity.QuestionType;
 import com.edu.exam.question.service.QuestionService;
 import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.topic.entity.EducationLevel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -58,6 +59,7 @@ public class QuestionController {
             "subject",
             "grade",
             "difficulty",
+            "difficultyLevel",
             "defaultPoints",
             "status"
     );
@@ -79,7 +81,7 @@ public class QuestionController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('QUESTION_READ')")
-    @Operation(summary = "Tìm kiếm và phân trang ngân hàng câu hỏi (hỗ trợ lọc theo loại, môn, độ khó, tag, ID số, excludeIds)")
+    @Operation(summary = "Tìm kiếm và phân trang ngân hàng câu hỏi (hỗ trợ lọc theo loại, môn, mức độ 1-4, topic, tag, ID số, excludeIds)")
     public ResponseEntity<ApiResponse<PageResponse<QuestionSummaryResponse>>> searchQuestions(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long numericId,
@@ -87,6 +89,10 @@ public class QuestionController {
             @RequestParam(required = false) String subject,
             @RequestParam(required = false) String grade,
             @RequestParam(required = false) QuestionDifficulty difficulty,
+            @RequestParam(required = false) Integer difficultyLevel,
+            @RequestParam(required = false) UUID topicId,
+            @RequestParam(defaultValue = "true") boolean includeSubTopics,
+            @RequestParam(required = false) EducationLevel educationLevel,
             @RequestParam(required = false) QuestionStatus status,
             @RequestParam(required = false) ContentVisibility visibility,
             @RequestParam(required = false) String tag,
@@ -106,6 +112,10 @@ public class QuestionController {
                 subject,
                 grade,
                 difficulty,
+                difficultyLevel,
+                topicId,
+                includeSubTopics,
+                educationLevel,
                 status,
                 visibility,
                 tag,

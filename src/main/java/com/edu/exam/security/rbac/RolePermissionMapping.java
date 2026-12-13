@@ -36,6 +36,10 @@ public final class RolePermissionMapping {
                         Permission.QUESTION_CREATE,
                         Permission.QUESTION_UPDATE,
                         Permission.QUESTION_DELETE,
+                        Permission.TOPIC_READ,
+                        Permission.QUESTION_COMMENT_READ,
+                        Permission.QUESTION_COMMENT_CREATE,
+                        Permission.QUESTION_COMMENT_MODERATE,
                         Permission.OCR_RUN,
                         Permission.FILE_UPLOAD,
                         Permission.FILE_READ,
@@ -46,6 +50,9 @@ public final class RolePermissionMapping {
                 UserRole.STUDENT,
                 Collections.unmodifiableSet(EnumSet.of(
                         Permission.EXAM_READ,
+                        Permission.TOPIC_READ,
+                        Permission.QUESTION_COMMENT_READ,
+                        Permission.QUESTION_COMMENT_CREATE,
                         Permission.FILE_UPLOAD,
                         Permission.FILE_READ,
                         Permission.FILE_DELETE

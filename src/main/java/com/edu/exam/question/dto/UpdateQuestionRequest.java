@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Yêu cầu cập nhật toàn phần câu hỏi trong Ngân hàng Câu hỏi.
@@ -42,6 +43,8 @@ public record UpdateQuestionRequest(
         String grade,
 
         QuestionDifficulty difficulty,
+
+        UUID topicId,
 
         List<String> tags,
 

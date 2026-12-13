@@ -1,5 +1,6 @@
 package com.edu.exam.exam.repository;
 
+import com.edu.exam.content.model.ContentVisibility;
 import com.edu.exam.exam.entity.Exam;
 import com.edu.exam.exam.entity.ExamStatus;
 import java.util.Collection;
@@ -22,4 +23,10 @@ public interface ExamRepository
     List<Exam> findAllByIdIn(Collection<UUID> ids);
 
     boolean existsByIdInAndStatus(Collection<UUID> ids, ExamStatus status);
+
+    boolean existsByIdInAndStatusAndVisibility(
+            Collection<UUID> ids,
+            ExamStatus status,
+            ContentVisibility visibility
+    );
 }

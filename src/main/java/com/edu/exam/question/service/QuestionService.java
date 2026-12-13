@@ -11,6 +11,7 @@ import com.edu.exam.question.entity.QuestionDifficulty;
 import com.edu.exam.question.entity.QuestionStatus;
 import com.edu.exam.question.entity.QuestionType;
 import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.topic.entity.EducationLevel;
 import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +39,10 @@ public interface QuestionService {
             String subject,
             String grade,
             QuestionDifficulty difficulty,
+            Integer difficultyLevel,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
             QuestionStatus status,
             ContentVisibility visibility,
             String tag,

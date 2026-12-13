@@ -9,6 +9,7 @@ import com.edu.exam.question.entity.QuestionStatus;
 import com.edu.exam.question.entity.QuestionType;
 import com.edu.exam.question.model.QuestionAnswer;
 import com.edu.exam.question.model.QuestionPayload;
+import com.edu.exam.topic.dto.TopicBriefResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,9 @@ public record QuestionResponse(
         String subject,
         String grade,
         QuestionDifficulty difficulty,
+        Integer difficultyLevel,
+        String difficultyLabel,
+        TopicBriefResponse topic,
         List<String> tags,
         QuestionStatus status,
         ContentVisibility visibility,

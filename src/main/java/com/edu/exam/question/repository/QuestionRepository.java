@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Repository truy vấn Ngân hàng Câu hỏi {@link Question} theo UUID, {@code numericId} và lọc động.
@@ -20,4 +22,15 @@ public interface QuestionRepository
     Optional<Question> findByIdAndStatusNot(UUID id, QuestionStatus excludedStatus);
 
     List<Question> findAllByIdInAndStatusNot(Collection<UUID> ids, QuestionStatus excludedStatus);
+
+    boolean existsByTopicIdAndStatusNot(UUID topicId, QuestionStatus excludedStatus);
+
+    @Query("SELECT q.topicId, COUNT(q) FROM Question q WHERE q.topicId IS NOT NULL AND q.status <> :excluded GROUP BY q.topicId")
+    List<Object[]> countGroupedByTopicId(@Param("excluded") QuestionStatus excluded);
+
+    @Query("SELECT q.id FROM Question q WHERE q.ownerId = :ownerId AND q.status <> :excluded")
+    List<UUID> findIdsByOwnerIdAndStatusNot(
+            @Param("ownerId") UUID ownerId,
+            @Param("excluded") QuestionStatus excluded
+    );
 }

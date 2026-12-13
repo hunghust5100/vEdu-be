@@ -28,11 +28,17 @@ import com.edu.exam.question.service.QuestionDeletionHook;
 import com.edu.exam.question.service.QuestionValidator;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.storage.service.FileStorageService;
+import com.edu.exam.topic.dto.TopicBriefResponse;
+import com.edu.exam.topic.entity.EducationLevel;
+import com.edu.exam.topic.entity.Topic;
+import com.edu.exam.topic.entity.TopicStatus;
+import com.edu.exam.topic.service.TopicService;
 import com.edu.exam.user.entity.User;
 import com.edu.exam.user.entity.UserRole;
 import com.edu.exam.user.entity.UserStatus;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +60,9 @@ class QuestionServiceImplTest {
     private NumericIdGenerator numericIdGenerator;
 
     @Mock
+    private TopicService topicService;
+
+    @Mock
     private QuestionDeletionHook deletionHook;
 
     private QuestionServiceImpl questionService;
@@ -68,6 +77,7 @@ class QuestionServiceImplTest {
                 new QuestionValidator(contentBlockService),
                 contentBlockService,
                 numericIdGenerator,
+                topicService,
                 List.of(deletionHook)
         );
 
@@ -104,6 +114,7 @@ class QuestionServiceImplTest {
                         "Địa lý",
                         "12",
                         QuestionDifficulty.RECOGNITION,
+                        null,
                         List.of("dia-ly"),
                         QuestionStatus.ACTIVE,
                         ContentVisibility.PRIVATE,
@@ -115,7 +126,64 @@ class QuestionServiceImplTest {
 
         assertThat(response.numericId()).isEqualTo(1L);
         assertThat(response.type()).isEqualTo(QuestionType.TRUE_FALSE);
+        assertThat(response.difficultyLevel()).isEqualTo(1);
+        assertThat(response.difficultyLabel()).isEqualTo("Mức độ 1 - Nhận biết");
         assertThat(response.ownerId()).isEqualTo(teacher.getId());
+    }
+
+    @Test
+    void createQuestion_withTopicAutoFillsSubjectAndResolvesTopicBrief() {
+        UUID topicId = UUID.randomUUID();
+        Topic topic = Topic.builder()
+                .code("THPT_TOAN_CUC_TRI")
+                .educationLevel(EducationLevel.THPT)
+                .subject("Toán")
+                .name("Cực trị hàm số")
+                .fullPath("THPT / Toán / Hàm số / Cực trị hàm số")
+                .status(TopicStatus.ACTIVE)
+                .ownerId(UUID.randomUUID())
+                .build();
+        topic.setId(topicId);
+
+        TopicBriefResponse brief = new TopicBriefResponse(
+                topicId, "THPT_TOAN_CUC_TRI", EducationLevel.THPT, "THPT", "Toán", "Cực trị hàm số",
+                "THPT / Toán / Hàm số / Cực trị hàm số"
+        );
+
+        when(topicService.requireActiveTopic(topicId)).thenReturn(topic);
+        when(topicService.findBriefsByIds(List.of(topicId))).thenReturn(Map.of(topicId, brief));
+        when(numericIdGenerator.nextId(NumericIdSequence.QUESTION)).thenReturn(2L);
+        when(questionRepository.save(any(Question.class))).thenAnswer(inv -> {
+            Question q = inv.getArgument(0);
+            q.setId(UUID.randomUUID());
+            q.setVersion(0L);
+            return q;
+        });
+
+        QuestionResponse response = questionService.createQuestion(
+                new CreateQuestionRequest(
+                        QuestionType.SHORT_ANSWER,
+                        List.of(new TextBlock("Tìm số điểm cực trị của hàm số.")),
+                        null,
+                        new QuestionAnswer.ShortAnswerAnswer("2", List.of(), null),
+                        null,
+                        BigDecimal.ONE,
+                        null,
+                        "12",
+                        QuestionDifficulty.HIGH_APPLICATION,
+                        topicId,
+                        List.of(),
+                        QuestionStatus.ACTIVE,
+                        ContentVisibility.PUBLIC,
+                        null,
+                        null
+                ),
+                teacher
+        );
+
+        assertThat(response.subject()).isEqualTo("Toán");
+        assertThat(response.difficultyLevel()).isEqualTo(4);
+        assertThat(response.topic()).isEqualTo(brief);
     }
 
     @Test

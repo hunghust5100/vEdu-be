@@ -10,6 +10,7 @@ import com.edu.exam.question.model.EssayRubricItem;
 import com.edu.exam.question.model.QuestionAnswer;
 import com.edu.exam.question.model.QuestionOption;
 import com.edu.exam.question.model.QuestionPayload;
+import com.edu.exam.topic.dto.TopicBriefResponse;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,10 +40,24 @@ public class QuestionMapper {
     }
 
     public QuestionResponse toResponse(Question question, Map<UUID, String> resolvedUrls) {
+        return toResponse(question, resolvedUrls, Map.of());
+    }
+
+    public QuestionResponse toResponse(
+            Question question,
+            Map<UUID, String> resolvedUrls,
+            Map<UUID, TopicBriefResponse> topicsById
+    ) {
         List<ContentBlock> content = contentBlockService.enrichMediaUrls(question.getContent(), resolvedUrls);
         List<ContentBlock> solution = contentBlockService.enrichMediaUrls(question.getSolution(), resolvedUrls);
         QuestionPayload payload = enrichPayload(question.getPayload(), resolvedUrls);
         QuestionAnswer answer = enrichAnswer(question.getAnswer(), resolvedUrls);
+
+        Integer diffLevel = resolveDifficultyLevel(question);
+        String diffLabel = question.getDifficulty() != null ? question.getDifficulty().getLabel() : null;
+        TopicBriefResponse topicBrief = (question.getTopicId() != null && topicsById != null)
+                ? topicsById.get(question.getTopicId())
+                : null;
 
         return new QuestionResponse(
                 question.getId(),
@@ -56,6 +71,9 @@ public class QuestionMapper {
                 question.getSubject(),
                 question.getGrade(),
                 question.getDifficulty(),
+                diffLevel,
+                diffLabel,
+                topicBrief,
                 question.getTags() != null ? question.getTags() : List.of(),
                 question.getStatus(),
                 question.getVisibility(),
@@ -69,10 +87,23 @@ public class QuestionMapper {
     }
 
     public QuestionSummaryResponse toSummaryResponse(Question question) {
+        return toSummaryResponse(question, Map.of());
+    }
+
+    public QuestionSummaryResponse toSummaryResponse(
+            Question question,
+            Map<UUID, TopicBriefResponse> topicsById
+    ) {
         String preview = question.getPlainText();
         if (preview != null && preview.length() > SUMMARY_PREVIEW_MAX_LENGTH) {
             preview = preview.substring(0, SUMMARY_PREVIEW_MAX_LENGTH) + "...";
         }
+        Integer diffLevel = resolveDifficultyLevel(question);
+        String diffLabel = question.getDifficulty() != null ? question.getDifficulty().getLabel() : null;
+        TopicBriefResponse topicBrief = (question.getTopicId() != null && topicsById != null)
+                ? topicsById.get(question.getTopicId())
+                : null;
+
         return new QuestionSummaryResponse(
                 question.getId(),
                 question.getNumericId(),
@@ -82,6 +113,9 @@ public class QuestionMapper {
                 question.getSubject(),
                 question.getGrade(),
                 question.getDifficulty(),
+                diffLevel,
+                diffLabel,
+                topicBrief,
                 question.getTags() != null ? question.getTags() : List.of(),
                 question.getAnswer() != null,
                 question.getSolution() != null && !question.getSolution().isEmpty(),
@@ -91,6 +125,13 @@ public class QuestionMapper {
                 question.getCreatedAt(),
                 question.getUpdatedAt()
         );
+    }
+
+    private Integer resolveDifficultyLevel(Question question) {
+        if (question.getDifficultyLevel() != null) {
+            return question.getDifficultyLevel();
+        }
+        return question.getDifficulty() != null ? question.getDifficulty().getLevel() : null;
     }
 
     private void collectPayloadMediaFileIds(QuestionPayload payload, Set<UUID> sink) {

@@ -20,4 +20,6 @@ public interface QuestionGroupRepository
     Optional<QuestionGroup> findByNumericIdAndStatusNot(Long numericId, QuestionGroupStatus excludedStatus);
 
     List<QuestionGroup> findAllByIdInAndStatusNot(Collection<UUID> ids, QuestionGroupStatus excludedStatus);
+
+    boolean existsByTopicIdAndStatusNot(UUID topicId, QuestionGroupStatus excludedStatus);
 }

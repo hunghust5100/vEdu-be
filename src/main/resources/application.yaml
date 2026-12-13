@@ -1,6 +1,8 @@
 spring:
   application:
     name: exam
+  config:
+    import: optional:file:.env[.properties]
 
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:exam_db}

@@ -4,6 +4,7 @@ import com.edu.exam.content.model.ContentVisibility;
 import com.edu.exam.question.entity.QuestionDifficulty;
 import com.edu.exam.question.entity.QuestionStatus;
 import com.edu.exam.question.entity.QuestionType;
+import com.edu.exam.topic.dto.TopicBriefResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,9 @@ public record QuestionSummaryResponse(
         String subject,
         String grade,
         QuestionDifficulty difficulty,
+        Integer difficultyLevel,
+        String difficultyLabel,
+        TopicBriefResponse topic,
         List<String> tags,
         boolean hasAnswer,
         boolean hasSolution,

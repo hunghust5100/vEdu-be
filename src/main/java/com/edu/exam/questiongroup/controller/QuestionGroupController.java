@@ -15,6 +15,7 @@ import com.edu.exam.questiongroup.dto.UpdateQuestionGroupRequest;
 import com.edu.exam.questiongroup.entity.QuestionGroupStatus;
 import com.edu.exam.questiongroup.service.QuestionGroupService;
 import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.topic.entity.EducationLevel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -79,12 +80,15 @@ public class QuestionGroupController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('QUESTION_READ')")
-    @Operation(summary = "Tìm kiếm và phân trang ngân hàng nhóm câu hỏi")
+    @Operation(summary = "Tìm kiếm và phân trang ngân hàng nhóm câu hỏi (hỗ trợ lọc theo topic & cấp học)")
     public ResponseEntity<ApiResponse<PageResponse<QuestionGroupSummaryResponse>>> searchQuestionGroups(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long numericId,
             @RequestParam(required = false) String subject,
             @RequestParam(required = false) String grade,
+            @RequestParam(required = false) UUID topicId,
+            @RequestParam(defaultValue = "true") boolean includeSubTopics,
+            @RequestParam(required = false) EducationLevel educationLevel,
             @RequestParam(required = false) QuestionGroupStatus status,
             @RequestParam(required = false) ContentVisibility visibility,
             @RequestParam(required = false) String tag,
@@ -102,6 +106,9 @@ public class QuestionGroupController {
                 numericId,
                 subject,
                 grade,
+                topicId,
+                includeSubTopics,
+                educationLevel,
                 status,
                 visibility,
                 tag,

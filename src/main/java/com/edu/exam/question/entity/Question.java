@@ -12,6 +12,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
@@ -43,7 +45,9 @@ import org.hibernate.type.SqlTypes;
                 @Index(name = "idx_questions_owner_id", columnList = "owner_id"),
                 @Index(name = "idx_questions_status", columnList = "status"),
                 @Index(name = "idx_questions_subject_grade", columnList = "subject, grade"),
-                @Index(name = "idx_questions_difficulty", columnList = "difficulty")
+                @Index(name = "idx_questions_difficulty", columnList = "difficulty"),
+                @Index(name = "idx_questions_difficulty_level", columnList = "difficulty_level"),
+                @Index(name = "idx_questions_topic_id", columnList = "topic_id")
         }
 )
 public class Question extends BaseUuidEntity {
@@ -84,6 +88,12 @@ public class Question extends BaseUuidEntity {
     @Column(name = "difficulty", length = 30)
     private QuestionDifficulty difficulty;
 
+    @Column(name = "difficulty_level")
+    private Integer difficultyLevel;
+
+    @Column(name = "topic_id")
+    private UUID topicId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "tags", columnDefinition = "jsonb")
     private List<String> tags;
@@ -118,4 +128,10 @@ public class Question extends BaseUuidEntity {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @PrePersist
+    @PreUpdate
+    private void syncDifficultyLevel() {
+        this.difficultyLevel = this.difficulty != null ? this.difficulty.getLevel() : null;
+    }
 }

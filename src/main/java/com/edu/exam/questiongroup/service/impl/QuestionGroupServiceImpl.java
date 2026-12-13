@@ -31,6 +31,10 @@ import com.edu.exam.questiongroup.service.QuestionGroupDeletionHook;
 import com.edu.exam.questiongroup.service.QuestionGroupService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.rbac.Permission;
+import com.edu.exam.topic.dto.TopicBriefResponse;
+import com.edu.exam.topic.entity.EducationLevel;
+import com.edu.exam.topic.entity.Topic;
+import com.edu.exam.topic.service.TopicService;
 import com.edu.exam.user.entity.UserRole;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -67,6 +72,7 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
     private final QuestionMapper questionMapper;
     private final ContentBlockService contentBlockService;
     private final NumericIdGenerator numericIdGenerator;
+    private final TopicService topicService;
     private final List<QuestionGroupDeletionHook> deletionHooks;
 
     @Override
@@ -82,6 +88,12 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
         List<ContentBlock> normalizedIntro = contentBlockService.normalizeAndValidateSingle(
                 request.introduction(), true, "introduction", actor
         );
+        Topic resolvedTopic = request.topicId() != null ? topicService.requireActiveTopic(request.topicId()) : null;
+        String resolvedSubject = trimToNull(request.subject());
+        if (resolvedSubject == null && resolvedTopic != null) {
+            resolvedSubject = resolvedTopic.getSubject();
+        }
+
         List<String> normalizedTags = normalizeTags(request.tags());
         QuestionGroupStatus resolvedStatus = resolveEditableStatus(request.status(), QuestionGroupStatus.ACTIVE);
         ContentVisibility resolvedVisibility = request.visibility() != null
@@ -94,8 +106,9 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                 .title(trimToNull(request.title()))
                 .introduction(normalizedIntro)
                 .defaultPoints(request.defaultPoints())
-                .subject(trimToNull(request.subject()))
+                .subject(resolvedSubject)
                 .grade(trimToNull(request.grade()))
+                .topicId(resolvedTopic != null ? resolvedTopic.getId() : null)
                 .tags(normalizedTags)
                 .plainText(contentBlockService.extractPlainText(normalizedIntro))
                 .status(resolvedStatus)
@@ -141,6 +154,9 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
             Long numericId,
             String subject,
             String grade,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
             QuestionGroupStatus status,
             ContentVisibility visibility,
             String tag,
@@ -149,12 +165,15 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
             Pageable pageable,
             UserPrincipal actor
     ) {
+        Set<UUID> allowedTopicIds = resolveAllowedTopicIds(topicId, includeSubTopics, educationLevel);
+
         Page<QuestionGroup> page = questionGroupRepository.findAll(
                 QuestionGroupSpecification.withFilters(
                         keyword,
                         numericId,
                         subject,
                         grade,
+                        allowedTopicIds,
                         status,
                         visibility,
                         tag,
@@ -173,9 +192,18 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                         .stream()
                         .collect(Collectors.groupingBy(QuestionGroupItem::getGroupId, Collectors.counting()));
 
+        Set<UUID> topicIds = page.getContent().stream()
+                .map(QuestionGroup::getTopicId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
         return PageResponse.from(page, group -> toSummaryResponse(
                 group,
-                countByGroupId.getOrDefault(group.getId(), 0L).intValue()
+                countByGroupId.getOrDefault(group.getId(), 0L).intValue(),
+                topicsById
         ));
     }
 
@@ -193,12 +221,19 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                 request.introduction(), true, "introduction", actor
         );
 
+        Topic resolvedTopic = request.topicId() != null ? topicService.requireActiveTopic(request.topicId()) : null;
+        String resolvedSubject = trimToNull(request.subject());
+        if (resolvedSubject == null && resolvedTopic != null) {
+            resolvedSubject = resolvedTopic.getSubject();
+        }
+
         existing.setLabel(trimToNull(request.label()));
         existing.setTitle(trimToNull(request.title()));
         existing.setIntroduction(normalizedIntro);
         existing.setDefaultPoints(request.defaultPoints());
-        existing.setSubject(trimToNull(request.subject()));
+        existing.setSubject(resolvedSubject);
         existing.setGrade(trimToNull(request.grade()));
+        existing.setTopicId(resolvedTopic != null ? resolvedTopic.getId() : null);
         existing.setTags(normalizeTags(request.tags()));
         existing.setPlainText(contentBlockService.extractPlainText(normalizedIntro));
         if (request.status() != null) {
@@ -385,6 +420,19 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
             resolvedUrls = contentBlockService.resolveUrls(fileIds);
         }
 
+        Set<UUID> topicIds = new LinkedHashSet<>();
+        if (group.getTopicId() != null) {
+            topicIds.add(group.getTopicId());
+        }
+        for (Question q : questionsById.values()) {
+            if (q.getTopicId() != null) {
+                topicIds.add(q.getTopicId());
+            }
+        }
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
         Map<UUID, String> finalResolvedUrls = resolvedUrls;
         List<QuestionGroupItemResponse> itemResponses = new ArrayList<>();
         for (QuestionGroupItem item : items) {
@@ -396,7 +444,7 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                     item.getId(),
                     item.getOrderIndex(),
                     item.getPointsOverride(),
-                    questionMapper.toResponse(question, finalResolvedUrls)
+                    questionMapper.toResponse(question, finalResolvedUrls, topicsById)
             ));
         }
 
@@ -410,6 +458,7 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                 group.getDefaultPoints(),
                 group.getSubject(),
                 group.getGrade(),
+                group.getTopicId() != null ? topicsById.get(group.getTopicId()) : null,
                 group.getTags() != null ? group.getTags() : List.of(),
                 group.getStatus(),
                 group.getVisibility(),
@@ -422,7 +471,11 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
         );
     }
 
-    private QuestionGroupSummaryResponse toSummaryResponse(QuestionGroup group, int questionCount) {
+    private QuestionGroupSummaryResponse toSummaryResponse(
+            QuestionGroup group,
+            int questionCount,
+            Map<UUID, TopicBriefResponse> topicsById
+    ) {
         String preview = group.getPlainText();
         if (preview != null && preview.length() > SUMMARY_PREVIEW_MAX_LENGTH) {
             preview = preview.substring(0, SUMMARY_PREVIEW_MAX_LENGTH) + "...";
@@ -437,6 +490,7 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                 group.getDefaultPoints(),
                 group.getSubject(),
                 group.getGrade(),
+                group.getTopicId() != null ? topicsById.get(group.getTopicId()) : null,
                 group.getTags() != null ? group.getTags() : List.of(),
                 group.getStatus(),
                 group.getVisibility(),
@@ -444,6 +498,29 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
                 group.getCreatedAt(),
                 group.getUpdatedAt()
         );
+    }
+
+    private Set<UUID> resolveAllowedTopicIds(
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel
+    ) {
+        if (topicId == null && educationLevel == null) {
+            return null;
+        }
+        Set<UUID> byTopic = topicId == null
+                ? null
+                : (includeSubTopics ? topicService.resolveDescendantIds(topicId) : Set.of(topicId));
+        Set<UUID> byLevel = educationLevel == null
+                ? null
+                : topicService.findTopicIdsByEducationLevel(educationLevel);
+
+        if (byTopic != null && byLevel != null) {
+            Set<UUID> intersected = new LinkedHashSet<>(byTopic);
+            intersected.retainAll(byLevel);
+            return intersected;
+        }
+        return byTopic != null ? byTopic : byLevel;
     }
 
     private QuestionGroup findNonDeletedOrThrow(UUID id) {

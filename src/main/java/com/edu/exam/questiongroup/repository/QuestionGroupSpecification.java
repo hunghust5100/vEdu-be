@@ -26,6 +26,7 @@ public final class QuestionGroupSpecification {
             Long numericId,
             String subject,
             String grade,
+            Collection<UUID> topicIds,
             QuestionGroupStatus status,
             ContentVisibility visibility,
             String tag,
@@ -62,6 +63,13 @@ public final class QuestionGroupSpecification {
             }
             if (grade != null && !grade.isBlank()) {
                 predicates.add(cb.equal(cb.lower(root.get("grade")), grade.trim().toLowerCase(Locale.ROOT)));
+            }
+            if (topicIds != null) {
+                if (topicIds.isEmpty()) {
+                    predicates.add(cb.disjunction());
+                } else {
+                    predicates.add(root.get("topicId").in(topicIds));
+                }
             }
 
             if (status != null) {

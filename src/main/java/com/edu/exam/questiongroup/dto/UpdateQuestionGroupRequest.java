@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Yêu cầu cập nhật thông tin và ngữ liệu của nhóm câu hỏi.
@@ -31,6 +32,8 @@ public record UpdateQuestionGroupRequest(
 
         @Size(max = 50, message = "Grade must not exceed 50 characters")
         String grade,
+
+        UUID topicId,
 
         List<String> tags,
 

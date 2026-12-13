@@ -69,6 +69,12 @@ public enum FileCategory {
             200L * 1024 * 1024,
             Set.of("video/mp4", "video/webm", "video/ogg"),
             Set.of("mp4", "webm", "ogv")
+    ),
+    COMMENT_ATTACHMENT(
+            "comment-attachments",
+            10L * 1024 * 1024,
+            Set.of("image/png", "image/jpeg", "image/webp"),
+            Set.of("png", "jpg", "jpeg", "webp")
     );
 
     private final String keyPrefix;

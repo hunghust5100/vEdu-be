@@ -24,12 +24,17 @@ import com.edu.exam.question.service.QuestionValidator;
 import com.edu.exam.question.service.QuestionValidator.ValidatedQuestionData;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.rbac.Permission;
+import com.edu.exam.topic.dto.TopicBriefResponse;
+import com.edu.exam.topic.entity.EducationLevel;
+import com.edu.exam.topic.entity.Topic;
+import com.edu.exam.topic.service.TopicService;
 import com.edu.exam.user.entity.UserRole;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +56,7 @@ public class QuestionServiceImpl implements QuestionService {
     private final QuestionValidator questionValidator;
     private final ContentBlockService contentBlockService;
     private final NumericIdGenerator numericIdGenerator;
+    private final TopicService topicService;
     private final List<QuestionDeletionHook> deletionHooks;
 
     @Override
@@ -73,6 +79,13 @@ public class QuestionServiceImpl implements QuestionService {
                 actor
         );
 
+        Topic resolvedTopic = request.topicId() != null ? topicService.requireActiveTopic(request.topicId()) : null;
+        String resolvedSubject = trimToNull(request.subject());
+        if (resolvedSubject == null && resolvedTopic != null) {
+            resolvedSubject = resolvedTopic.getSubject();
+        }
+        Integer resolvedDifficultyLevel = request.difficulty() != null ? request.difficulty().getLevel() : null;
+
         QuestionStatus resolvedStatus = resolveEditableStatus(request.status(), QuestionStatus.ACTIVE);
         ContentVisibility resolvedVisibility = request.visibility() != null
                 ? request.visibility()
@@ -86,9 +99,11 @@ public class QuestionServiceImpl implements QuestionService {
                 .answer(validated.answer())
                 .solution(validated.solution())
                 .defaultPoints(request.defaultPoints())
-                .subject(trimToNull(request.subject()))
+                .subject(resolvedSubject)
                 .grade(trimToNull(request.grade()))
                 .difficulty(request.difficulty())
+                .difficultyLevel(resolvedDifficultyLevel)
+                .topicId(resolvedTopic != null ? resolvedTopic.getId() : null)
                 .tags(validated.tags())
                 .plainText(validated.plainText())
                 .status(resolvedStatus)
@@ -126,6 +141,10 @@ public class QuestionServiceImpl implements QuestionService {
             String subject,
             String grade,
             QuestionDifficulty difficulty,
+            Integer difficultyLevel,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
             QuestionStatus status,
             ContentVisibility visibility,
             String tag,
@@ -134,6 +153,9 @@ public class QuestionServiceImpl implements QuestionService {
             Pageable pageable,
             UserPrincipal actor
     ) {
+        QuestionDifficulty effectiveDifficulty = resolveEffectiveDifficulty(difficulty, difficultyLevel);
+        Set<UUID> allowedTopicIds = resolveAllowedTopicIds(topicId, includeSubTopics, educationLevel);
+
         Page<Question> page = questionRepository.findAll(
                 QuestionSpecification.withFilters(
                         keyword,
@@ -141,7 +163,8 @@ public class QuestionServiceImpl implements QuestionService {
                         type,
                         subject,
                         grade,
-                        difficulty,
+                        effectiveDifficulty,
+                        allowedTopicIds,
                         status,
                         visibility,
                         tag,
@@ -152,7 +175,16 @@ public class QuestionServiceImpl implements QuestionService {
                 ),
                 pageable
         );
-        return PageResponse.from(page, questionMapper::toSummaryResponse);
+
+        Set<UUID> topicIds = page.getContent().stream()
+                .map(Question::getTopicId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
+        return PageResponse.from(page, q -> questionMapper.toSummaryResponse(q, topicsById));
     }
 
     @Override
@@ -171,15 +203,23 @@ public class QuestionServiceImpl implements QuestionService {
                 actor
         );
 
+        Topic resolvedTopic = request.topicId() != null ? topicService.requireActiveTopic(request.topicId()) : null;
+        String resolvedSubject = trimToNull(request.subject());
+        if (resolvedSubject == null && resolvedTopic != null) {
+            resolvedSubject = resolvedTopic.getSubject();
+        }
+
         existing.setType(request.type());
         existing.setContent(validated.content());
         existing.setPayload(validated.payload());
         existing.setAnswer(validated.answer());
         existing.setSolution(validated.solution());
         existing.setDefaultPoints(request.defaultPoints());
-        existing.setSubject(trimToNull(request.subject()));
+        existing.setSubject(resolvedSubject);
         existing.setGrade(trimToNull(request.grade()));
         existing.setDifficulty(request.difficulty());
+        existing.setDifficultyLevel(request.difficulty() != null ? request.difficulty().getLevel() : null);
+        existing.setTopicId(resolvedTopic != null ? resolvedTopic.getId() : null);
         existing.setTags(validated.tags());
         existing.setPlainText(validated.plainText());
         if (request.status() != null) {
@@ -211,6 +251,8 @@ public class QuestionServiceImpl implements QuestionService {
                 .subject(source.getSubject())
                 .grade(source.getGrade())
                 .difficulty(source.getDifficulty())
+                .difficultyLevel(source.getDifficultyLevel())
+                .topicId(source.getTopicId())
                 .tags(source.getTags() != null ? List.copyOf(source.getTags()) : List.of())
                 .plainText(source.getPlainText())
                 .status(QuestionStatus.DRAFT)
@@ -262,7 +304,47 @@ public class QuestionServiceImpl implements QuestionService {
             questionMapper.collectMediaFileIds(question, fileIds);
             resolvedUrls = contentBlockService.resolveUrls(fileIds);
         }
-        return questionMapper.toResponse(question, resolvedUrls);
+        Map<UUID, TopicBriefResponse> topicsById = question.getTopicId() != null
+                ? topicService.findBriefsByIds(List.of(question.getTopicId()))
+                : Map.of();
+        return questionMapper.toResponse(question, resolvedUrls, topicsById);
+    }
+
+    private QuestionDifficulty resolveEffectiveDifficulty(QuestionDifficulty difficulty, Integer difficultyLevel) {
+        if (difficultyLevel == null) {
+            return difficulty;
+        }
+        QuestionDifficulty fromLevel = QuestionDifficulty.fromLevel(difficultyLevel);
+        if (difficulty != null && difficulty != fromLevel) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Conflicting filters: difficulty=" + difficulty + " does not match difficultyLevel=" + difficultyLevel
+            );
+        }
+        return fromLevel;
+    }
+
+    private Set<UUID> resolveAllowedTopicIds(
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel
+    ) {
+        if (topicId == null && educationLevel == null) {
+            return null;
+        }
+        Set<UUID> byTopic = topicId == null
+                ? null
+                : (includeSubTopics ? topicService.resolveDescendantIds(topicId) : Set.of(topicId));
+        Set<UUID> byLevel = educationLevel == null
+                ? null
+                : topicService.findTopicIdsByEducationLevel(educationLevel);
+
+        if (byTopic != null && byLevel != null) {
+            Set<UUID> intersected = new LinkedHashSet<>(byTopic);
+            intersected.retainAll(byLevel);
+            return intersected;
+        }
+        return byTopic != null ? byTopic : byLevel;
     }
 
     private void assertCanRead(Question question, UserPrincipal actor) {

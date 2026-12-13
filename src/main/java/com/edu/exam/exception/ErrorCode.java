@@ -193,6 +193,19 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST,
             "OUTBOX_EVENT_INVALID_STATE",
             "Outbox event is not in a valid state for this operation"
+    ),
+
+    TOPIC_NOT_FOUND(HttpStatus.NOT_FOUND, "TOPIC_NOT_FOUND", "Topic not found"),
+    TOPIC_ALREADY_EXISTS(HttpStatus.CONFLICT, "TOPIC_ALREADY_EXISTS", "Topic already exists"),
+    TOPIC_INVALID_HIERARCHY(HttpStatus.BAD_REQUEST, "TOPIC_INVALID_HIERARCHY", "Invalid topic hierarchy"),
+    TOPIC_IN_USE(HttpStatus.CONFLICT, "TOPIC_IN_USE", "Topic is currently in use"),
+
+    COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "Question comment not found"),
+    COMMENT_INVALID_PARENT(HttpStatus.BAD_REQUEST, "COMMENT_INVALID_PARENT", "Invalid parent comment"),
+    COMMENT_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "COMMENT_INVALID_STATE",
+            "Comment is not in a valid state for this operation"
     );
 
     private final HttpStatus httpStatus;

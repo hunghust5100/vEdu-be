@@ -38,7 +38,8 @@ import org.hibernate.type.SqlTypes;
         indexes = {
                 @Index(name = "idx_question_groups_owner_id", columnList = "owner_id"),
                 @Index(name = "idx_question_groups_status", columnList = "status"),
-                @Index(name = "idx_question_groups_subject_grade", columnList = "subject, grade")
+                @Index(name = "idx_question_groups_subject_grade", columnList = "subject, grade"),
+                @Index(name = "idx_question_groups_topic_id", columnList = "topic_id")
         }
 )
 public class QuestionGroup extends BaseUuidEntity {
@@ -64,6 +65,9 @@ public class QuestionGroup extends BaseUuidEntity {
 
     @Column(name = "grade", length = 50)
     private String grade;
+
+    @Column(name = "topic_id")
+    private UUID topicId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "tags", columnDefinition = "jsonb")

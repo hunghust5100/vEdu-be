@@ -33,6 +33,7 @@ import com.edu.exam.questiongroup.repository.QuestionGroupRepository;
 import com.edu.exam.questiongroup.service.QuestionGroupDeletionHook;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.storage.service.FileStorageService;
+import com.edu.exam.topic.service.TopicService;
 import com.edu.exam.user.entity.User;
 import com.edu.exam.user.entity.UserRole;
 import com.edu.exam.user.entity.UserStatus;
@@ -68,6 +69,9 @@ class QuestionGroupServiceImplTest {
     private NumericIdGenerator numericIdGenerator;
 
     @Mock
+    private TopicService topicService;
+
+    @Mock
     private QuestionGroupDeletionHook deletionHook;
 
     private QuestionGroupServiceImpl service;
@@ -84,6 +88,7 @@ class QuestionGroupServiceImplTest {
                 new QuestionMapper(contentBlockService),
                 contentBlockService,
                 numericIdGenerator,
+                topicService,
                 List.of(deletionHook)
         );
 
@@ -153,7 +158,7 @@ class QuestionGroupServiceImplTest {
         CreateQuestionRequest inlineReq = new CreateQuestionRequest(
                 QuestionType.SHORT_ANSWER,
                 List.of(new TextBlock("Inline new question")),
-                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null
+                null, null, null, BigDecimal.ONE, null, null, null, null, null, null, null, null, null
         );
 
         QuestionGroupResponse response = service.createQuestionGroup(
@@ -164,6 +169,7 @@ class QuestionGroupServiceImplTest {
                         BigDecimal.TWO,
                         "Tiếng Anh",
                         "12",
+                        null,
                         List.of("reading"),
                         QuestionGroupStatus.ACTIVE,
                         ContentVisibility.PRIVATE,
@@ -196,13 +202,13 @@ class QuestionGroupServiceImplTest {
         CreateQuestionRequest inlineReq = new CreateQuestionRequest(
                 QuestionType.TRUE_FALSE,
                 List.of(new TextBlock("Inline")),
-                null, null, null, null, null, null, null, null, null, null, null, null
+                null, null, null, null, null, null, null, null, null, null, null, null, null
         );
 
         assertThatThrownBy(() -> service.createQuestionGroup(
                 new CreateQuestionGroupRequest(
                         null, "Bad", List.of(new TextBlock("Intro")),
-                        null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null,
                         List.of(new GroupQuestionInput(UUID.randomUUID(), inlineReq, null))
                 ),
                 teacher

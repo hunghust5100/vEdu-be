@@ -30,6 +30,7 @@ public final class QuestionSpecification {
             String subject,
             String grade,
             QuestionDifficulty difficulty,
+            Collection<UUID> topicIds,
             QuestionStatus status,
             ContentVisibility visibility,
             String tag,
@@ -71,6 +72,13 @@ public final class QuestionSpecification {
             }
             if (difficulty != null) {
                 predicates.add(cb.equal(root.get("difficulty"), difficulty));
+            }
+            if (topicIds != null) {
+                if (topicIds.isEmpty()) {
+                    predicates.add(cb.disjunction());
+                } else {
+                    predicates.add(root.get("topicId").in(topicIds));
+                }
             }
 
             if (status != null) {

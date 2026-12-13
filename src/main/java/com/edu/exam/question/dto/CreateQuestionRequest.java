@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Yêu cầu tạo câu hỏi mới trong Ngân hàng Câu hỏi (hỗ trợ đủ 7 loại câu hỏi).
@@ -42,6 +43,8 @@ public record CreateQuestionRequest(
         String grade,
 
         QuestionDifficulty difficulty,
+
+        UUID topicId,
 
         List<String> tags,
 

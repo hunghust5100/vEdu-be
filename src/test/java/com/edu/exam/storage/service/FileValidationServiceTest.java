@@ -151,11 +151,12 @@ class FileValidationServiceTest {
     }
 
     @Test
-    void validateRoleCategoryAccess_restrictsStudentToAvatarOnly() {
+    void validateRoleCategoryAccess_restrictsStudentToAvatarAndCommentAttachment() {
         UserPrincipal student = createPrincipal(UserRole.STUDENT);
         UserPrincipal teacher = createPrincipal(UserRole.TEACHER);
 
         validationService.validateRoleCategoryAccess(student, FileCategory.USER_AVATAR);
+        validationService.validateRoleCategoryAccess(student, FileCategory.COMMENT_ATTACHMENT);
         validationService.validateRoleCategoryAccess(teacher, FileCategory.EXAM_DOCUMENT);
 
         assertThatThrownBy(() -> validationService.validateRoleCategoryAccess(student, FileCategory.EXAM_DOCUMENT))

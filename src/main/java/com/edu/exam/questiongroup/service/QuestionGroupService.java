@@ -11,6 +11,7 @@ import com.edu.exam.questiongroup.dto.UpdateQuestionGroupRequest;
 import com.edu.exam.questiongroup.entity.QuestionGroup;
 import com.edu.exam.questiongroup.entity.QuestionGroupStatus;
 import com.edu.exam.security.UserPrincipal;
+import com.edu.exam.topic.entity.EducationLevel;
 import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +37,9 @@ public interface QuestionGroupService {
             Long numericId,
             String subject,
             String grade,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
             QuestionGroupStatus status,
             ContentVisibility visibility,
             String tag,

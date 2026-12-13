@@ -49,6 +49,8 @@ import com.edu.exam.questiongroup.service.QuestionGroupService;
 import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.rbac.Permission;
 import com.edu.exam.storage.service.FileStorageService;
+import com.edu.exam.topic.dto.TopicBriefResponse;
+import com.edu.exam.topic.service.TopicService;
 import com.edu.exam.user.entity.UserRole;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -88,6 +90,7 @@ public class ExamServiceImpl implements ExamService {
     private final ContentBlockService contentBlockService;
     private final FileStorageService fileStorageService;
     private final NumericIdGenerator numericIdGenerator;
+    private final TopicService topicService;
 
     @Override
     @Transactional
@@ -894,7 +897,8 @@ public class ExamServiceImpl implements ExamService {
             Map<UUID, QuestionGroup> groupsById,
             Map<UUID, List<QuestionGroupItem>> groupItemsByGroupId,
             Map<UUID, Question> questionsById,
-            Map<UUID, String> resolvedUrls
+            Map<UUID, String> resolvedUrls,
+            Map<UUID, TopicBriefResponse> topicsById
     ) {
     }
 
@@ -950,12 +954,28 @@ public class ExamServiceImpl implements ExamService {
             resolvedUrls = contentBlockService.resolveUrls(fileIds);
         }
 
+        Set<UUID> topicIds = new LinkedHashSet<>();
+        groupsById.values().forEach(g -> {
+            if (g.getTopicId() != null) {
+                topicIds.add(g.getTopicId());
+            }
+        });
+        questionsById.values().forEach(q -> {
+            if (q.getTopicId() != null) {
+                topicIds.add(q.getTopicId());
+            }
+        });
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
         return new LoadedSectionGraph(
                 itemsBySectionId,
                 groupsById,
                 groupItemsByGroupId,
                 questionsById,
-                resolvedUrls
+                resolvedUrls,
+                topicsById
         );
     }
 
@@ -981,7 +1001,7 @@ public class ExamServiceImpl implements ExamService {
                             item.getDisplayNumber(),
                             item.getDisplayLabel(),
                             item.getPointsOverride(),
-                            questionMapper.toResponse(q, graph.resolvedUrls()),
+                            questionMapper.toResponse(q, graph.resolvedUrls(), graph.topicsById()),
                             null
                     ));
                 } else if (item.getItemType() == ExamSectionItemType.QUESTION_GROUP) {
@@ -1001,7 +1021,7 @@ public class ExamServiceImpl implements ExamService {
                                 gi.getId(),
                                 gi.getOrderIndex(),
                                 gi.getPointsOverride(),
-                                questionMapper.toResponse(childQ, graph.resolvedUrls())
+                                questionMapper.toResponse(childQ, graph.resolvedUrls(), graph.topicsById())
                         ));
                     }
                     QuestionGroupResponse groupResponse = new QuestionGroupResponse(
@@ -1013,6 +1033,7 @@ public class ExamServiceImpl implements ExamService {
                             group.getDefaultPoints(),
                             group.getSubject(),
                             group.getGrade(),
+                            group.getTopicId() != null ? graph.topicsById().get(group.getTopicId()) : null,
                             group.getTags() != null ? group.getTags() : List.of(),
                             group.getStatus(),
                             group.getVisibility(),
