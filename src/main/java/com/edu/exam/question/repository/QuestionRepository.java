@@ -28,6 +28,12 @@ public interface QuestionRepository
     @Query("SELECT q.topicId, COUNT(q) FROM Question q WHERE q.topicId IS NOT NULL AND q.status <> :excluded GROUP BY q.topicId")
     List<Object[]> countGroupedByTopicId(@Param("excluded") QuestionStatus excluded);
 
+    @Query("SELECT q.topicId, COUNT(q) FROM Question q WHERE q.topicId IN :topicIds AND q.status <> :excluded GROUP BY q.topicId")
+    List<Object[]> countGroupedByTopicIdIn(
+            @Param("topicIds") Collection<UUID> topicIds,
+            @Param("excluded") QuestionStatus excluded
+    );
+
     @Query("SELECT q.id FROM Question q WHERE q.ownerId = :ownerId AND q.status <> :excluded")
     List<UUID> findIdsByOwnerIdAndStatusNot(
             @Param("ownerId") UUID ownerId,

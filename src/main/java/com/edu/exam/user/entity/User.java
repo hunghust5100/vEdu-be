@@ -33,10 +33,10 @@ import lombok.Setter;
 )
 public class User extends BaseUuidEntity {
 
-    @Column(name = "username", nullable = false, unique = true, length = 50)
+    @Column(name = "username", nullable = false, length = 50)
     private String username;
 
-    @Column(name = "email", nullable = false, unique = true, length = 150)
+    @Column(name = "email", nullable = false, length = 150)
     private String email;
 
     @Column(name = "password_hash", nullable = false, length = 255)
@@ -45,7 +45,7 @@ public class User extends BaseUuidEntity {
     @Column(name = "full_name", nullable = false, length = 120)
     private String fullName;
 
-    @Column(name = "phone_number", unique = true, length = 20)
+    @Column(name = "phone_number", length = 20)
     private String phoneNumber;
 
     @Column(name = "avatar_url", length = 500)
@@ -70,4 +70,7 @@ public class User extends BaseUuidEntity {
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

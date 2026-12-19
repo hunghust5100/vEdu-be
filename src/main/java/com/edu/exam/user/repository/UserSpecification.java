@@ -25,6 +25,7 @@ public final class UserSpecification {
     ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.notEqual(root.get("status"), UserStatus.DELETED));
 
             if (keyword != null && !keyword.isBlank()) {
                 String pattern = "%" + escapeLike(keyword.trim().toLowerCase(Locale.ROOT)) + "%";

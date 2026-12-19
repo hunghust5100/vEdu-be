@@ -33,6 +33,22 @@ public interface OutboxEventRepository
             @Param("batchSize") int batchSize
     );
 
+    @Query(
+            value = """
+                    SELECT * FROM outbox_events
+                    WHERE status = 'PROCESSING'
+                      AND locked_at < :cutoff
+                    ORDER BY locked_at ASC
+                    LIMIT :batchSize
+                    FOR UPDATE SKIP LOCKED
+                    """,
+            nativeQuery = true
+    )
+    List<OutboxEvent> findStaleProcessingForUpdate(
+            @Param("cutoff") Instant cutoff,
+            @Param("batchSize") int batchSize
+    );
+
     List<OutboxEvent> findByStatusAndLockedAtBefore(OutboxEventStatus status, Instant cutoff);
 
     long countByStatus(OutboxEventStatus status);

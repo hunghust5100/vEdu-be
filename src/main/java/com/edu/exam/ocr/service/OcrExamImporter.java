@@ -40,10 +40,12 @@ import com.edu.exam.storage.entity.FileVisibility;
 import com.edu.exam.storage.service.FileStorageService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -64,7 +66,16 @@ public class OcrExamImporter {
     private final FileStorageService fileStorageService;
     private final ExamService examService;
 
-    public ExamFullResponse importExam(
+    public record PreparedOcrExamImport(
+            CreateExamRequest createRequest,
+            List<UUID> uploadedImageFileIds
+    ) {
+    }
+
+    /**
+     * Tải trước các ảnh hình vẽ đã cắt từ {@code ai-service} và lưu lên MinIO/S3 NGOÀI transaction DB.
+     */
+    public PreparedOcrExamImport prepareImport(
             Map<String, Object> ocrExamJson,
             UUID aiJobId,
             UUID sourceFileId,
@@ -125,7 +136,47 @@ public class OcrExamImporter {
                 sections
         );
 
-        return examService.createExam(createRequest, actor);
+        List<UUID> uploadedIds = ctx.uploadedImagesBySrc().values().stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        return new PreparedOcrExamImport(createRequest, uploadedIds);
+    }
+
+    public ExamFullResponse persistPreparedImport(PreparedOcrExamImport prepared, UserPrincipal actor) {
+        return examService.createExam(prepared.createRequest(), actor);
+    }
+
+    public void compensateUploadedImages(Collection<UUID> uploadedImageFileIds, UserPrincipal actor) {
+        if (uploadedImageFileIds == null || uploadedImageFileIds.isEmpty()) {
+            return;
+        }
+        for (UUID fileId : uploadedImageFileIds) {
+            try {
+                fileStorageService.deleteFile(fileId, actor);
+            } catch (RuntimeException cleanupEx) {
+                log.warn("Failed to compensate uploaded OCR image fileId={}: {}", fileId, cleanupEx.getMessage());
+            }
+        }
+    }
+
+    public ExamFullResponse importExam(
+            Map<String, Object> ocrExamJson,
+            UUID aiJobId,
+            UUID sourceFileId,
+            String fallbackTitle,
+            ImportOcrExamRequest overrides,
+            UserPrincipal actor
+    ) {
+        PreparedOcrExamImport prepared = prepareImport(
+                ocrExamJson, aiJobId, sourceFileId, fallbackTitle, overrides, actor
+        );
+        try {
+            return persistPreparedImport(prepared, actor);
+        } catch (RuntimeException ex) {
+            compensateUploadedImages(prepared.uploadedImageFileIds(), actor);
+            throw ex;
+        }
     }
 
     private CreateExamSectionRequest parseSection(

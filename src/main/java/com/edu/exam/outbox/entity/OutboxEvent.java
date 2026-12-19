@@ -34,7 +34,8 @@ import org.hibernate.type.SqlTypes;
         indexes = {
                 @Index(name = "idx_outbox_poll", columnList = "status, next_retry_at"),
                 @Index(name = "idx_outbox_aggregate", columnList = "aggregate_type, aggregate_id"),
-                @Index(name = "idx_outbox_processed_at", columnList = "status, processed_at")
+                @Index(name = "idx_outbox_processed_at", columnList = "status, processed_at"),
+                @Index(name = "idx_outbox_stale_lock", columnList = "status, locked_at")
         }
 )
 public class OutboxEvent extends BaseUuidEntity {

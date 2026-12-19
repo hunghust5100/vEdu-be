@@ -6,6 +6,7 @@ import com.edu.exam.question.entity.QuestionStatus;
 import com.edu.exam.question.repository.QuestionRepository;
 import com.edu.exam.topic.service.TopicDeletionHook;
 import com.edu.exam.topic.service.TopicQuestionCountProvider;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,19 @@ public class QuestionTopicIntegration implements TopicDeletionHook, TopicQuestio
     @Override
     public Map<UUID, Long> countActiveQuestionsByTopic() {
         List<Object[]> rows = questionRepository.countGroupedByTopicId(QuestionStatus.DELETED);
+        return toCountMap(rows);
+    }
+
+    @Override
+    public Map<UUID, Long> countActiveQuestionsByTopicIds(Collection<UUID> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Object[]> rows = questionRepository.countGroupedByTopicIdIn(topicIds, QuestionStatus.DELETED);
+        return toCountMap(rows);
+    }
+
+    private Map<UUID, Long> toCountMap(List<Object[]> rows) {
         Map<UUID, Long> result = new LinkedHashMap<>();
         for (Object[] row : rows) {
             if (row != null && row.length >= 2 && row[0] instanceof UUID topicId && row[1] instanceof Number count) {

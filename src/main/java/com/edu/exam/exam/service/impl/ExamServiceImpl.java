@@ -179,11 +179,13 @@ public class ExamServiceImpl implements ExamService {
         );
 
         Map<UUID, Integer> sectionCountByExamId = new LinkedHashMap<>();
-        for (Exam exam : page.getContent()) {
-            sectionCountByExamId.put(
-                    exam.getId(),
-                    examSectionRepository.findByExamIdOrderByOrderIndexAsc(exam.getId()).size()
-            );
+        List<UUID> examIds = page.getContent().stream().map(Exam::getId).toList();
+        if (!examIds.isEmpty()) {
+            for (Object[] row : examSectionRepository.countByExamIdIn(examIds)) {
+                if (row != null && row.length >= 2 && row[0] instanceof UUID examId && row[1] instanceof Number count) {
+                    sectionCountByExamId.put(examId, count.intValue());
+                }
+            }
         }
 
         return PageResponse.from(page, exam -> toSummaryResponse(

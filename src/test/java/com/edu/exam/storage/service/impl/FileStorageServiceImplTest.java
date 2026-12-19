@@ -44,6 +44,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class FileStorageServiceImplTest {
@@ -69,6 +72,13 @@ class FileStorageServiceImplTest {
         properties.setDefaultBucket("exam-files");
         properties.setMaxFileSizeBytes(100L * 1024 * 1024);
 
+        TransactionTemplate immediateTx = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
         fileStorageService = new FileStorageServiceImpl(
                 objectStorageClient,
                 storedFileRepository,
@@ -76,7 +86,8 @@ class FileStorageServiceImplTest {
                 new FileValidationService(properties),
                 new ObjectKeyGenerator(),
                 properties,
-                outboxService
+                outboxService,
+                immediateTx
         );
 
         teacher = createPrincipal(UserRole.TEACHER);

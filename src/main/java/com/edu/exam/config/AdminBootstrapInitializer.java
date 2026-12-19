@@ -69,8 +69,8 @@ public class AdminBootstrapInitializer implements ApplicationRunner {
     ) {
         String username = rawUsername.trim();
         String email = UserMapper.normalizeEmail(rawEmail);
-        if (userRepository.existsByUsernameIgnoreCase(username)
-                || userRepository.existsByEmailIgnoreCase(email)) {
+        if (userRepository.existsByUsernameIgnoreCaseAndStatusNot(username, UserStatus.DELETED)
+                || userRepository.existsByEmailIgnoreCaseAndStatusNot(email, UserStatus.DELETED)) {
             return;
         }
 

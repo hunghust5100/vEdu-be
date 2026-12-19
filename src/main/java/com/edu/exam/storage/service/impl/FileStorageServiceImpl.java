@@ -50,7 +50,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ContentDisposition;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -72,9 +74,13 @@ public class FileStorageServiceImpl implements FileStorageService {
     private final ObjectKeyGenerator objectKeyGenerator;
     private final StorageProperties storageProperties;
     private final OutboxService outboxService;
+    private final TransactionTemplate transactionTemplate;
+
+    private record PendingConfirmSnapshot(String bucket, String objectKey, FileCategory category) {
+    }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FileResponse uploadFile(
             MultipartFile file,
             FileCategory category,
@@ -136,7 +142,9 @@ public class FileStorageServiceImpl implements FileStorageService {
                     .ownerId(actor.getId())
                     .build();
 
-            return storedFileMapper.toResponse(storedFileRepository.saveAndFlush(entity));
+            return transactionTemplate.execute(status ->
+                    storedFileMapper.toResponse(storedFileRepository.saveAndFlush(entity))
+            );
         } catch (RuntimeException ex) {
             compensateDeleteObject(bucket, generatedKey.objectKey());
             throw ex;
@@ -195,31 +203,36 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
-    @Transactional(noRollbackFor = AppException.class)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FileResponse confirmPresignedUpload(UUID fileId, UserPrincipal actor) {
-        StoredFile file = findNonDeletedOrThrow(fileId);
-        assertCanModify(file, actor);
+        PendingConfirmSnapshot snapshot = transactionTemplate.execute(status -> {
+            StoredFile file = findNonDeletedOrThrow(fileId);
+            assertCanModify(file, actor);
+            if (file.getStatus() != FileStatus.PENDING_UPLOAD) {
+                throw new AppException(
+                        ErrorCode.FILE_INVALID_STATE,
+                        "File is not in PENDING_UPLOAD state (current state: " + file.getStatus() + ")"
+                );
+            }
+            return new PendingConfirmSnapshot(file.getBucket(), file.getObjectKey(), file.getCategory());
+        });
 
-        if (file.getStatus() != FileStatus.PENDING_UPLOAD) {
-            throw new AppException(
-                    ErrorCode.FILE_INVALID_STATE,
-                    "File is not in PENDING_UPLOAD state (current state: " + file.getStatus() + ")"
-            );
-        }
-
-        StoredObjectMetadata objectMeta = objectStorageClient.headObject(file.getBucket(), file.getObjectKey())
+        StoredObjectMetadata objectMeta = objectStorageClient.headObject(snapshot.bucket(), snapshot.objectKey())
                 .orElseThrow(() -> new AppException(
                         ErrorCode.FILE_INVALID_STATE,
                         "Uploaded object was not found in storage; please complete the PUT upload before confirming"
                 ));
 
         long actualSize = objectMeta.contentLength();
-        long maxAllowed = fileValidationService.resolveEffectiveMaxSizeBytes(file.getCategory());
+        long maxAllowed = fileValidationService.resolveEffectiveMaxSizeBytes(snapshot.category());
         if (actualSize <= 0 || actualSize > maxAllowed) {
-            compensateDeleteObject(file.getBucket(), file.getObjectKey());
-            file.setStatus(FileStatus.DELETED);
-            file.setDeletedAt(Instant.now());
-            storedFileRepository.save(file);
+            compensateDeleteObject(snapshot.bucket(), snapshot.objectKey());
+            transactionTemplate.executeWithoutResult(status -> {
+                StoredFile file = findNonDeletedOrThrow(fileId);
+                file.setStatus(FileStatus.DELETED);
+                file.setDeletedAt(Instant.now());
+                storedFileRepository.save(file);
+            });
             if (actualSize <= 0) {
                 throw new AppException(ErrorCode.FILE_EMPTY);
             }
@@ -229,10 +242,20 @@ public class FileStorageServiceImpl implements FileStorageService {
             );
         }
 
-        file.setSizeBytes(actualSize);
-        file.setEtag(objectMeta.etag());
-        file.setStatus(FileStatus.ACTIVE);
-        return storedFileMapper.toResponse(storedFileRepository.save(file));
+        return transactionTemplate.execute(status -> {
+            StoredFile file = findNonDeletedOrThrow(fileId);
+            assertCanModify(file, actor);
+            if (file.getStatus() != FileStatus.PENDING_UPLOAD) {
+                throw new AppException(
+                        ErrorCode.FILE_INVALID_STATE,
+                        "File is not in PENDING_UPLOAD state (current state: " + file.getStatus() + ")"
+                );
+            }
+            file.setSizeBytes(actualSize);
+            file.setEtag(objectMeta.etag());
+            file.setStatus(FileStatus.ACTIVE);
+            return storedFileMapper.toResponse(storedFileRepository.save(file));
+        });
     }
 
     @Override
@@ -352,7 +375,7 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public FileResponse uploadInternalBytes(
             byte[] content,
             String filename,
@@ -412,7 +435,9 @@ public class FileStorageServiceImpl implements FileStorageService {
                     .ownerId(ownerId)
                     .build();
 
-            return storedFileMapper.toResponse(storedFileRepository.saveAndFlush(entity));
+            return transactionTemplate.execute(status ->
+                    storedFileMapper.toResponse(storedFileRepository.saveAndFlush(entity))
+            );
         } catch (RuntimeException ex) {
             compensateDeleteObject(bucket, generatedKey.objectKey());
             throw ex;

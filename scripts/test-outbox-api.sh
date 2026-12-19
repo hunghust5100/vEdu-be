@@ -19,7 +19,7 @@ fail() {
 wait_for_server() {
   for _ in $(seq 1 40); do
     local code
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/test-rbac/public" || true)
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/actuator/health" || true)
     if [ "$code" = "200" ]; then
       return 0
     fi

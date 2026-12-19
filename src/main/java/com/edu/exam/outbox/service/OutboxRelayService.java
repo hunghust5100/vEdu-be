@@ -103,9 +103,9 @@ public class OutboxRelayService {
     public int recoverStaleLocks() {
         Instant cutoff = Instant.now(clock).minusSeconds(outboxProperties.getStaleLockTimeoutSeconds());
         Integer recovered = transactionTemplate.execute(status -> {
-            List<OutboxEvent> stale = outboxEventRepository.findByStatusAndLockedAtBefore(
-                    OutboxEventStatus.PROCESSING,
-                    cutoff
+            List<OutboxEvent> stale = outboxEventRepository.findStaleProcessingForUpdate(
+                    cutoff,
+                    outboxProperties.getBatchSize()
             );
             if (stale.isEmpty()) {
                 return 0;

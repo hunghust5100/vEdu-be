@@ -72,7 +72,7 @@ class OutboxRelayServiceTest {
     @Test
     void relayDueEvents_marksEventProcessedWhenHandlerSucceeds() {
         OutboxEvent event = buildEvent(OutboxEventType.OCR_JOB_DISPATCH, 0, 3);
-        when(outboxEventRepository.findByStatusAndLockedAtBefore(any(), any())).thenReturn(List.of());
+        when(outboxEventRepository.findStaleProcessingForUpdate(any(), anyInt())).thenReturn(List.of());
         when(outboxEventRepository.findDuePendingForUpdate(any(), anyInt())).thenReturn(List.of(event));
         when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
         when(outboxEventRepository.findById(event.getId())).thenReturn(Optional.of(event));
@@ -91,7 +91,7 @@ class OutboxRelayServiceTest {
     @Test
     void relayDueEvents_schedulesExponentialBackoffWhenHandlerFailsBeforeMaxRetries() {
         OutboxEvent event = buildEvent(OutboxEventType.OCR_JOB_DISPATCH, 1, 3);
-        when(outboxEventRepository.findByStatusAndLockedAtBefore(any(), any())).thenReturn(List.of());
+        when(outboxEventRepository.findStaleProcessingForUpdate(any(), anyInt())).thenReturn(List.of());
         when(outboxEventRepository.findDuePendingForUpdate(any(), anyInt())).thenReturn(List.of(event));
         when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
         when(outboxEventRepository.findById(event.getId())).thenReturn(Optional.of(event));
@@ -112,7 +112,7 @@ class OutboxRelayServiceTest {
     @Test
     void relayDueEvents_movesEventToDeadWhenRetriesExhausted() {
         OutboxEvent event = buildEvent(OutboxEventType.OCR_JOB_DISPATCH, 2, 3);
-        when(outboxEventRepository.findByStatusAndLockedAtBefore(any(), any())).thenReturn(List.of());
+        when(outboxEventRepository.findStaleProcessingForUpdate(any(), anyInt())).thenReturn(List.of());
         when(outboxEventRepository.findDuePendingForUpdate(any(), anyInt())).thenReturn(List.of(event));
         when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
         when(outboxEventRepository.findById(event.getId())).thenReturn(Optional.of(event));
@@ -138,9 +138,9 @@ class OutboxRelayServiceTest {
         exhausted.setStatus(OutboxEventStatus.PROCESSING);
         exhausted.setLockedAt(FIXED_NOW.minusSeconds(600));
 
-        when(outboxEventRepository.findByStatusAndLockedAtBefore(
-                OutboxEventStatus.PROCESSING,
-                FIXED_NOW.minusSeconds(120)
+        when(outboxEventRepository.findStaleProcessingForUpdate(
+                FIXED_NOW.minusSeconds(120),
+                10
         )).thenReturn(List.of(recoverable, exhausted));
 
         int recovered = relayService.recoverStaleLocks();

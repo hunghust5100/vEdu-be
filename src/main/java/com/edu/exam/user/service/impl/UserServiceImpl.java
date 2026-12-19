@@ -53,13 +53,13 @@ public class UserServiceImpl implements UserService {
         String email = UserMapper.normalizeEmail(request.email());
         String phoneNumber = UserMapper.trimToNull(request.phoneNumber());
 
-        if (userRepository.existsByUsernameIgnoreCase(username)) {
+        if (userRepository.existsByUsernameIgnoreCaseAndStatusNot(username, UserStatus.DELETED)) {
             throw new AppException(ErrorCode.USER_USERNAME_ALREADY_EXISTS);
         }
-        if (userRepository.existsByEmailIgnoreCase(email)) {
+        if (userRepository.existsByEmailIgnoreCaseAndStatusNot(email, UserStatus.DELETED)) {
             throw new AppException(ErrorCode.USER_EMAIL_ALREADY_EXISTS);
         }
-        if (phoneNumber != null && userRepository.existsByPhoneNumber(phoneNumber)) {
+        if (phoneNumber != null && userRepository.existsByPhoneNumberAndStatusNot(phoneNumber, UserStatus.DELETED)) {
             throw new AppException(ErrorCode.USER_PHONE_ALREADY_EXISTS);
         }
 
@@ -76,7 +76,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse getUserByEmail(String email) {
         String normalizedEmail = UserMapper.normalizeEmail(email);
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+        User user = userRepository.findByEmailIgnoreCaseAndStatusNot(normalizedEmail, UserStatus.DELETED)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", normalizedEmail));
         return userMapper.toResponse(user);
     }
@@ -84,7 +84,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse getUserByUsername(String username) {
         String normalizedUsername = username.trim();
-        User user = userRepository.findByUsernameIgnoreCase(normalizedUsername)
+        User user = userRepository.findByUsernameIgnoreCaseAndStatusNot(normalizedUsername, UserStatus.DELETED)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "username", normalizedUsername));
         return userMapper.toResponse(user);
     }
@@ -127,6 +127,9 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse updateUserStatus(UUID id, UpdateUserStatusRequest request) {
+        if (request.status() == UserStatus.DELETED) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Use DELETE endpoint to delete a user");
+        }
         User user = findUserOrThrow(id);
         user.setStatus(request.status());
         User saved = userRepository.save(user);
@@ -178,7 +181,9 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void deleteUser(UUID id) {
         User user = findUserOrThrow(id);
-        userRepository.delete(user);
+        user.setStatus(UserStatus.DELETED);
+        user.setDeletedAt(Instant.now());
+        userRepository.save(user);
         revokeAllSessions(id);
         loginAttemptService.unlock(id);
     }
@@ -194,13 +199,13 @@ public class UserServiceImpl implements UserService {
 
     private void validatePhoneAvailableForUpdate(String rawPhoneNumber, UUID id) {
         String phoneNumber = UserMapper.trimToNull(rawPhoneNumber);
-        if (phoneNumber != null && userRepository.existsByPhoneNumberAndIdNot(phoneNumber, id)) {
+        if (phoneNumber != null && userRepository.existsByPhoneNumberAndIdNotAndStatusNot(phoneNumber, id, UserStatus.DELETED)) {
             throw new AppException(ErrorCode.USER_PHONE_ALREADY_EXISTS);
         }
     }
 
     private User findUserOrThrow(UUID id) {
-        return userRepository.findById(id)
+        return userRepository.findByIdAndStatusNot(id, UserStatus.DELETED)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
     }
 }

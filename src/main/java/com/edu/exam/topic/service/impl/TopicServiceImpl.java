@@ -19,10 +19,8 @@ import com.edu.exam.topic.service.TopicQuestionCountProvider;
 import com.edu.exam.topic.service.TopicService;
 import java.text.Normalizer;
 import java.time.Instant;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -146,14 +144,14 @@ public class TopicServiceImpl implements TopicService {
             cascadeUpdateDescendants(saved);
         }
 
-        long count = loadQuestionCounts().getOrDefault(saved.getId(), 0L);
+        long count = loadQuestionCountsForIds(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
         return toResponse(saved, count);
     }
 
     @Override
     public TopicResponse getTopicById(UUID id) {
         Topic topic = findNonDeletedOrThrow(id);
-        long count = loadQuestionCounts().getOrDefault(topic.getId(), 0L);
+        long count = loadQuestionCountsForIds(List.of(topic.getId())).getOrDefault(topic.getId(), 0L);
         return toResponse(topic, count);
     }
 
@@ -171,7 +169,8 @@ public class TopicServiceImpl implements TopicService {
                 TopicSpecification.withFilters(keyword, educationLevel, subject, parentId, rootOnly, status),
                 pageable
         );
-        Map<UUID, Long> counts = page.isEmpty() ? Map.of() : loadQuestionCounts();
+        List<UUID> topicIds = page.getContent().stream().map(Topic::getId).toList();
+        Map<UUID, Long> counts = topicIds.isEmpty() ? Map.of() : loadQuestionCountsForIds(topicIds);
         return PageResponse.from(page, topic -> toResponse(topic, counts.getOrDefault(topic.getId(), 0L)));
     }
 
@@ -282,21 +281,19 @@ public class TopicServiceImpl implements TopicService {
 
     @Override
     public Set<UUID> resolveDescendantIds(UUID topicId) {
-        if (topicId == null || topicRepository.findByIdAndStatusNot(topicId, TopicStatus.DELETED).isEmpty()) {
+        if (topicId == null) {
             return Set.of();
         }
-
-        Set<UUID> visited = new LinkedHashSet<>();
-        Deque<UUID> queue = new ArrayDeque<>();
-        visited.add(topicId);
-        queue.add(topicId);
-
-        while (!queue.isEmpty()) {
-            UUID current = queue.poll();
-            List<Topic> children = topicRepository.findByParentIdAndStatusNot(current, TopicStatus.DELETED);
-            for (Topic child : children) {
-                if (visited.add(child.getId())) {
-                    queue.add(child.getId());
+        List<Object[]> rows = topicRepository.findSubtreeIdsWithDepth(topicId);
+        if (rows == null || rows.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> visited = new LinkedHashSet<>(rows.size());
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 1) {
+                UUID id = parseUuidCell(row[0]);
+                if (id != null) {
+                    visited.add(id);
                 }
             }
         }
@@ -433,12 +430,27 @@ public class TopicServiceImpl implements TopicService {
     }
 
     private int computeMaxRelativeDepth(UUID rootId) {
-        List<Topic> children = topicRepository.findByParentIdAndStatusNot(rootId, TopicStatus.DELETED);
-        int maxChildDepth = 0;
-        for (Topic child : children) {
-            maxChildDepth = Math.max(maxChildDepth, 1 + computeMaxRelativeDepth(child.getId()));
+        List<Object[]> rows = topicRepository.findSubtreeIdsWithDepth(rootId);
+        if (rows == null || rows.isEmpty()) {
+            return 0;
         }
-        return maxChildDepth;
+        int maxDepth = 0;
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[1] instanceof Number depth) {
+                maxDepth = Math.max(maxDepth, depth.intValue());
+            }
+        }
+        return maxDepth;
+    }
+
+    private UUID parseUuidCell(Object value) {
+        if (value instanceof UUID uuid) {
+            return uuid;
+        }
+        if (value instanceof String str && !str.isBlank()) {
+            return UUID.fromString(str.trim());
+        }
+        return null;
     }
 
     private void cascadeUpdateDescendants(Topic parent) {
@@ -494,6 +506,20 @@ public class TopicServiceImpl implements TopicService {
         Map<UUID, Long> merged = new HashMap<>();
         for (TopicQuestionCountProvider provider : questionCountProviders) {
             Map<UUID, Long> counts = provider.countActiveQuestionsByTopic();
+            if (counts != null) {
+                counts.forEach((topicId, count) -> merged.merge(topicId, count, Long::sum));
+            }
+        }
+        return merged;
+    }
+
+    private Map<UUID, Long> loadQuestionCountsForIds(Collection<UUID> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Long> merged = new HashMap<>();
+        for (TopicQuestionCountProvider provider : questionCountProviders) {
+            Map<UUID, Long> counts = provider.countActiveQuestionsByTopicIds(topicIds);
             if (counts != null) {
                 counts.forEach((topicId, count) -> merged.merge(topicId, count, Long::sum));
             }

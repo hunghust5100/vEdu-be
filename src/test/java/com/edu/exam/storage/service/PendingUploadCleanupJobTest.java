@@ -3,25 +3,29 @@ package com.edu.exam.storage.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.edu.exam.config.StorageProperties;
+import com.edu.exam.outbox.entity.OutboxEventType;
+import com.edu.exam.outbox.service.OutboxService;
 import com.edu.exam.storage.entity.FileCategory;
 import com.edu.exam.storage.entity.FileStatus;
 import com.edu.exam.storage.entity.StoredFile;
-import com.edu.exam.storage.provider.ObjectStorageClient;
 import com.edu.exam.storage.repository.StoredFileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class PendingUploadCleanupJobTest {
@@ -30,20 +34,28 @@ class PendingUploadCleanupJobTest {
     private StoredFileRepository storedFileRepository;
 
     @Mock
-    private ObjectStorageClient objectStorageClient;
+    private OutboxService outboxService;
 
     @Test
-    void cleanupExpiredPendingUploads_deletesFromStorageAndMarksRecordsDeleted() {
+    void cleanupExpiredPendingUploads_marksRecordsDeletedAndPublishesOutboxEvents() {
         Instant fixedNow = Instant.parse("2026-12-12T12:00:00Z");
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
 
         StorageProperties properties = new StorageProperties();
         properties.getCleanup().setPendingExpirationHours(24);
 
+        TransactionTemplate immediateTx = new TransactionTemplate() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        };
+
         PendingUploadCleanupJob job = new PendingUploadCleanupJob(
                 storedFileRepository,
-                objectStorageClient,
+                outboxService,
                 properties,
+                immediateTx,
                 fixedClock
         );
 
@@ -71,9 +83,6 @@ class PendingUploadCleanupJobTest {
                 any()
         )).thenReturn(List.of(expired1, expired2));
 
-        doThrow(new RuntimeException("transient S3 error"))
-                .when(objectStorageClient).deleteObject("exam-files", expired1.getObjectKey());
-
         int cleaned = job.cleanupExpiredPendingUploads();
 
         assertThat(cleaned).isEqualTo(2);
@@ -81,8 +90,26 @@ class PendingUploadCleanupJobTest {
         assertThat(expired1.getDeletedAt()).isEqualTo(fixedNow);
         assertThat(expired2.getStatus()).isEqualTo(FileStatus.DELETED);
         assertThat(expired2.getDeletedAt()).isEqualTo(fixedNow);
-        verify(objectStorageClient).deleteObject("exam-files", expired1.getObjectKey());
-        verify(objectStorageClient).deleteObject("exam-files", expired2.getObjectKey());
         verify(storedFileRepository).saveAll(List.of(expired1, expired2));
+        verify(outboxService).publish(
+                eq("STORED_FILE"),
+                eq(expired1.getId()),
+                eq(OutboxEventType.STORAGE_DELETE_OBJECT),
+                eq(Map.of(
+                        "fileId", expired1.getId().toString(),
+                        "bucket", "exam-files",
+                        "objectKey", expired1.getObjectKey()
+                ))
+        );
+        verify(outboxService).publish(
+                eq("STORED_FILE"),
+                eq(expired2.getId()),
+                eq(OutboxEventType.STORAGE_DELETE_OBJECT),
+                eq(Map.of(
+                        "fileId", expired2.getId().toString(),
+                        "bucket", "exam-files",
+                        "objectKey", expired2.getObjectKey()
+                ))
+        );
     }
 }

@@ -21,6 +21,7 @@ import com.edu.exam.ocr.entity.OcrJob;
 import com.edu.exam.ocr.entity.OcrJobStatus;
 import com.edu.exam.ocr.repository.OcrJobRepository;
 import com.edu.exam.ocr.service.OcrExamImporter;
+import com.edu.exam.ocr.service.OcrExamImporter.PreparedOcrExamImport;
 import com.edu.exam.ocr.service.OcrWebhookVerifier;
 import com.edu.exam.outbox.entity.OutboxEventType;
 import com.edu.exam.outbox.service.OutboxService;
@@ -266,10 +267,13 @@ class OcrJobServiceImplTest {
         byte[] rawBody = webhookJson.getBytes(StandardCharsets.UTF_8);
         String signature = webhookVerifier.sign(rawBody);
 
+        PreparedOcrExamImport prepared = new PreparedOcrExamImport(null, List.of());
         when(ocrJobRepository.findByIdAndDeletedAtIsNull(localJobId)).thenReturn(Optional.of(existing));
         when(ocrJobRepository.save(any(OcrJob.class))).thenAnswer(inv -> inv.getArgument(0));
         when(customUserDetailsService.loadUserById(teacher.getId())).thenReturn(teacher);
-        when(ocrExamImporter.importExam(any(), eq(aiJobId), any(), any(), eq(null), eq(teacher)))
+        when(ocrExamImporter.prepareImport(any(), eq(aiJobId), any(), any(), eq(null), eq(teacher)))
+                .thenReturn(prepared);
+        when(ocrExamImporter.persistPreparedImport(eq(prepared), eq(teacher)))
                 .thenReturn(new ExamFullResponse(
                         importedExamId, 10L, "Đề Toán", null, null, null, null, null, null, "vi",
                         null, null, 0, null, null, existing.getSourceFileId(), null, false, false,
@@ -282,6 +286,7 @@ class OcrJobServiceImplTest {
         assertThat(existing.getInputTokens()).isEqualTo(1200);
         assertThat(existing.getOutputTokens()).isEqualTo(800);
         assertThat(existing.getImportedExamId()).isEqualTo(importedExamId);
-        verify(ocrExamImporter).importExam(any(), eq(aiJobId), eq(existing.getSourceFileId()), eq("DeToan"), eq(null), eq(teacher));
+        verify(ocrExamImporter).prepareImport(any(), eq(aiJobId), eq(existing.getSourceFileId()), eq("DeToan"), eq(null), eq(teacher));
+        verify(ocrExamImporter).persistPreparedImport(eq(prepared), eq(teacher));
     }
 }

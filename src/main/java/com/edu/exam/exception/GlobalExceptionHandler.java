@@ -2,12 +2,14 @@ package com.edu.exam.exception;
 
 import com.edu.exam.common.response.ApiResponse;
 import com.edu.exam.common.response.ApiResponse.FieldErrorDetail;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -144,6 +146,24 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(
                         ErrorCode.METHOD_NOT_ALLOWED,
                         ex.getMessage(),
+                        request.getRequestURI()
+                ));
+    }
+
+    @ExceptionHandler({
+            OptimisticLockingFailureException.class,
+            OptimisticLockException.class
+    })
+    public ResponseEntity<ApiResponse<Void>> handleOptimisticLockingFailure(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Optimistic locking conflict at {}: {}", request.getRequestURI(), ex.getMessage());
+        return ResponseEntity
+                .status(ErrorCode.CONFLICT.getHttpStatus())
+                .body(ApiResponse.error(
+                        ErrorCode.CONFLICT,
+                        "Resource was modified concurrently. Please reload and retry.",
                         request.getRequestURI()
                 ));
     }

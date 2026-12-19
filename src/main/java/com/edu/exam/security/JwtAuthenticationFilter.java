@@ -48,7 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return true;
         }
         if (HttpMethod.GET.matches(request.getMethod())
-                && (AppConstants.API_V1_PREFIX + "/test-rbac/public").equals(path)) {
+                && ("/actuator/health".equals(path) || path.startsWith("/actuator/health/"))) {
             return true;
         }
         return path.startsWith("/v3/api-docs")

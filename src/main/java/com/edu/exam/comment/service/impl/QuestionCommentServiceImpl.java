@@ -181,19 +181,18 @@ public class QuestionCommentServiceImpl implements QuestionCommentService {
         List<UUID> rootIds = roots.stream().map(QuestionComment::getId).toList();
         Map<UUID, List<QuestionComment>> repliesByParent = safePreviewLimit == 0
                 ? Map.of()
-                : commentRepository.findByParentIdInAndStatusOrderByCreatedAtAsc(rootIds, CommentStatus.ACTIVE)
+                : commentRepository.findLatestActiveRepliesByParentIds(rootIds, safePreviewLimit)
                         .stream()
                         .collect(Collectors.groupingBy(QuestionComment::getParentId));
 
         List<QuestionComment> allCommentsForBatch = new ArrayList<>(roots);
         Map<UUID, List<QuestionComment>> previewMap = new HashMap<>(roots.size());
         for (UUID rootId : rootIds) {
-            List<QuestionComment> allReplies = repliesByParent.getOrDefault(rootId, List.of());
-            List<QuestionComment> sliced = safePreviewLimit > 0 && allReplies.size() > safePreviewLimit
-                    ? allReplies.subList(allReplies.size() - safePreviewLimit, allReplies.size())
-                    : (safePreviewLimit == 0 ? List.of() : allReplies);
-            previewMap.put(rootId, sliced);
-            allCommentsForBatch.addAll(sliced);
+            List<QuestionComment> previewReplies = safePreviewLimit == 0
+                    ? List.of()
+                    : repliesByParent.getOrDefault(rootId, List.of());
+            previewMap.put(rootId, previewReplies);
+            allCommentsForBatch.addAll(previewReplies);
         }
 
         Map<UUID, User> users = loadUsers(allCommentsForBatch);
@@ -389,39 +388,10 @@ public class QuestionCommentServiceImpl implements QuestionCommentService {
             Pageable pageable,
             UserPrincipal actor
     ) {
-        List<UUID> allowedQuestionIds = null;
-        if (!accessChecker.canManageAll(actor)) {
-            allowedQuestionIds = questionRepository.findIdsByOwnerIdAndStatusNot(
-                    actor.getId(), QuestionStatus.DELETED
-            );
-            if (allowedQuestionIds.isEmpty()) {
-                return PageResponse.<CommentInboxItemResponse>builder()
-                        .items(List.of())
-                        .page(pageable.getPageNumber())
-                        .size(pageable.getPageSize())
-                        .totalElements(0)
-                        .totalPages(0)
-                        .hasNext(false)
-                        .hasPrevious(pageable.getPageNumber() > 0)
-                        .build();
-            }
-        } else if (ownerId != null) {
-            allowedQuestionIds = questionRepository.findIdsByOwnerIdAndStatusNot(ownerId, QuestionStatus.DELETED);
-            if (allowedQuestionIds.isEmpty()) {
-                return PageResponse.<CommentInboxItemResponse>builder()
-                        .items(List.of())
-                        .page(pageable.getPageNumber())
-                        .size(pageable.getPageSize())
-                        .totalElements(0)
-                        .totalPages(0)
-                        .hasNext(false)
-                        .hasPrevious(pageable.getPageNumber() > 0)
-                        .build();
-            }
-        }
+        UUID effectiveOwnerId = accessChecker.canManageAll(actor) ? ownerId : actor.getId();
 
         Page<QuestionComment> page = commentRepository.findAll(
-                QuestionCommentSpecification.forInbox(allowedQuestionIds, questionId, resolved),
+                QuestionCommentSpecification.forInboxByOwner(effectiveOwnerId, questionId, resolved),
                 pageable
         );
         List<QuestionComment> comments = page.getContent();

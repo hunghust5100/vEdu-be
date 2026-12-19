@@ -172,7 +172,7 @@ class TopicServiceImplTest {
         when(topicRepository.findByParentIdAndStatusNot(rootId, TopicStatus.DELETED)).thenReturn(List.of(child));
         when(topicRepository.findByParentIdAndStatusNot(childId, TopicStatus.DELETED)).thenReturn(List.of());
         when(topicRepository.save(any(Topic.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(countProvider.countActiveQuestionsByTopic()).thenReturn(Map.of(rootId, 3L));
+        when(countProvider.countActiveQuestionsByTopicIds(List.of(rootId))).thenReturn(Map.of(rootId, 3L));
 
         TopicResponse updated = topicService.updateTopic(
                 rootId,
@@ -190,6 +190,10 @@ class TopicServiceImplTest {
 
         // Moving root under its own child must throw TOPIC_INVALID_HIERARCHY
         when(topicRepository.findByIdAndStatusNot(childId, TopicStatus.DELETED)).thenReturn(Optional.of(child));
+        when(topicRepository.findSubtreeIdsWithDepth(rootId)).thenReturn(List.of(
+                new Object[]{rootId, 0},
+                new Object[]{childId, 1}
+        ));
         assertThatThrownBy(() -> topicService.updateTopic(
                 rootId,
                 new UpdateTopicRequest(

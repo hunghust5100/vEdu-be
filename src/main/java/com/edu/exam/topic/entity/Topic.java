@@ -35,7 +35,7 @@ import lombok.Setter;
 )
 public class Topic extends BaseUuidEntity {
 
-    @Column(name = "code", nullable = false, unique = true, length = 140)
+    @Column(name = "code", nullable = false, length = 140)
     private String code;
 
     @Enumerated(EnumType.STRING)

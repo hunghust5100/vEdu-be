@@ -37,6 +37,25 @@ public interface QuestionCommentRepository
             CommentStatus status
     );
 
+    @Query(
+            value = """
+                    SELECT * FROM (
+                        SELECT qc.*,
+                               ROW_NUMBER() OVER (PARTITION BY qc.parent_id ORDER BY qc.created_at DESC, qc.id DESC) AS rn
+                        FROM question_comments qc
+                        WHERE qc.parent_id IN (:parentIds)
+                          AND qc.status = 'ACTIVE'
+                    ) ranked
+                    WHERE ranked.rn <= :limitPerParent
+                    ORDER BY ranked.parent_id ASC, ranked.created_at ASC, ranked.id ASC
+                    """,
+            nativeQuery = true
+    )
+    List<QuestionComment> findLatestActiveRepliesByParentIds(
+            @Param("parentIds") Collection<UUID> parentIds,
+            @Param("limitPerParent") int limitPerParent
+    );
+
     List<QuestionComment> findByParentIdAndStatusNot(UUID parentId, CommentStatus excludedStatus);
 
     @Query("""

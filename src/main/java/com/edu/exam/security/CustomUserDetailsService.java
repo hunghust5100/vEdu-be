@@ -3,6 +3,7 @@ package com.edu.exam.security;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
 import com.edu.exam.user.entity.User;
+import com.edu.exam.user.entity.UserStatus;
 import com.edu.exam.user.repository.UserRepository;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -25,14 +26,14 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
         String normalized = identifier.trim();
-        User user = userRepository.findByUsernameIgnoreCase(normalized)
-                .or(() -> userRepository.findByEmailIgnoreCase(normalized))
+        User user = userRepository.findByUsernameIgnoreCaseAndStatusNot(normalized, UserStatus.DELETED)
+                .or(() -> userRepository.findByEmailIgnoreCaseAndStatusNot(normalized, UserStatus.DELETED))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + normalized));
         return UserPrincipal.from(user);
     }
 
     public UserPrincipal loadUserById(UUID id) {
-        User user = userRepository.findById(id)
+        User user = userRepository.findByIdAndStatusNot(id, UserStatus.DELETED)
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_INVALID_TOKEN));
         return UserPrincipal.from(user);
     }

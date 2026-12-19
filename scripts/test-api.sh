@@ -17,7 +17,7 @@ fail() {
 wait_for_server() {
   for _ in $(seq 1 40); do
     local code
-    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/test-rbac/public" || true)
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/actuator/health" || true)
     if [ "$code" = "200" ]; then
       return 0
     fi
@@ -127,7 +127,7 @@ doc = json.loads(sys.argv[1])
 if "openapi" not in doc:
     raise SystemExit("missing openapi version field")
 paths = doc.get("paths") or {}
-for required in ["/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/users", "/api/v1/users/{id}/unlock", "/api/v1/test-rbac/admin-only"]:
+for required in ["/api/v1/auth/login", "/api/v1/auth/me", "/api/v1/users", "/api/v1/users/{id}/unlock", "/api/v1/exams", "/api/v1/topics"]:
     if required not in paths:
         raise SystemExit(f"missing path {required} in OpenAPI spec")
 schemes = ((doc.get("components") or {}).get("securitySchemes") or {})
@@ -170,43 +170,32 @@ log_pass "Login student/student (STUDENT)"
 
 assert_status_and_code "Wrong password rejected" 401 AUTH_INVALID_CREDENTIALS POST "/api/v1/auth/login" "" '{"identifier":"admin","password":"wrongpassword"}'
 
-echo "=== 3. Checking Unauthenticated & Invalid JWT ==="
-assert_status_and_code "Public endpoint without token" 200 SUCCESS GET "/api/v1/test-rbac/public"
-assert_status_and_code "Authenticated endpoint without token" 401 UNAUTHORIZED GET "/api/v1/test-rbac/authenticated"
-assert_status_and_code "Authenticated endpoint with fake JWT" 401 AUTH_INVALID_TOKEN GET "/api/v1/test-rbac/authenticated" "fake.invalid.token"
+echo "=== 3. Checking Health, Unauthenticated & Invalid JWT ==="
+HEALTH_STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/actuator/health")
+[ "$HEALTH_STATUS" = "200" ] || fail "GET /actuator/health expected 200, got $HEALTH_STATUS"
+log_pass "GET /actuator/health returns 200"
+assert_status_and_code "Actuator metrics blocked without token" 401 UNAUTHORIZED GET "/actuator/metrics"
+assert_status_and_code "Authenticated endpoint without token" 401 UNAUTHORIZED GET "/api/v1/auth/me"
+assert_status_and_code "Authenticated endpoint with fake JWT" 401 AUTH_INVALID_TOKEN GET "/api/v1/auth/me" "fake.invalid.token"
 
-echo "=== 4. Checking RBAC Matrix ==="
-assert_status_and_code "authenticated as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/authenticated" "$ADMIN_ACCESS"
-assert_status_and_code "authenticated as TEACHER" 200 SUCCESS GET "/api/v1/test-rbac/authenticated" "$TEACHER_ACCESS"
-assert_status_and_code "authenticated as STUDENT" 200 SUCCESS GET "/api/v1/test-rbac/authenticated" "$STUDENT_ACCESS"
+echo "=== 4. Checking RBAC Matrix on Real Endpoints ==="
+assert_status_and_code "/auth/me as ADMIN" 200 SUCCESS GET "/api/v1/auth/me" "$ADMIN_ACCESS"
+assert_status_and_code "/auth/me as TEACHER" 200 SUCCESS GET "/api/v1/auth/me" "$TEACHER_ACCESS"
+assert_status_and_code "/auth/me as STUDENT" 200 SUCCESS GET "/api/v1/auth/me" "$STUDENT_ACCESS"
 
-assert_status_and_code "admin-only as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/admin-only" "$ADMIN_ACCESS"
-assert_status_and_code "admin-only as TEACHER" 403 FORBIDDEN GET "/api/v1/test-rbac/admin-only" "$TEACHER_ACCESS"
-assert_status_and_code "admin-only as STUDENT" 403 FORBIDDEN GET "/api/v1/test-rbac/admin-only" "$STUDENT_ACCESS"
+METRICS_STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN_ACCESS" "$BASE_URL/actuator/metrics")
+[ "$METRICS_STATUS" = "200" ] || fail "GET /actuator/metrics as ADMIN expected 200, got $METRICS_STATUS"
+log_pass "GET /actuator/metrics as ADMIN returns 200"
+assert_status_and_code "GET /actuator/metrics as TEACHER blocked" 403 FORBIDDEN GET "/actuator/metrics" "$TEACHER_ACCESS"
+assert_status_and_code "GET /actuator/metrics as STUDENT blocked" 403 FORBIDDEN GET "/actuator/metrics" "$STUDENT_ACCESS"
 
-assert_status_and_code "teacher-only as TEACHER" 200 SUCCESS GET "/api/v1/test-rbac/teacher-only" "$TEACHER_ACCESS"
-assert_status_and_code "teacher-only as ADMIN" 403 FORBIDDEN GET "/api/v1/test-rbac/teacher-only" "$ADMIN_ACCESS"
-assert_status_and_code "teacher-only as STUDENT" 403 FORBIDDEN GET "/api/v1/test-rbac/teacher-only" "$STUDENT_ACCESS"
+assert_status_and_code "EXAM_READ as ADMIN" 200 SUCCESS GET "/api/v1/exams" "$ADMIN_ACCESS"
+assert_status_and_code "EXAM_READ as TEACHER" 200 SUCCESS GET "/api/v1/exams" "$TEACHER_ACCESS"
+assert_status_and_code "EXAM_READ as STUDENT" 200 SUCCESS GET "/api/v1/exams" "$STUDENT_ACCESS"
 
-assert_status_and_code "student-only as STUDENT" 200 SUCCESS GET "/api/v1/test-rbac/student-only" "$STUDENT_ACCESS"
-assert_status_and_code "student-only as ADMIN" 403 FORBIDDEN GET "/api/v1/test-rbac/student-only" "$ADMIN_ACCESS"
-assert_status_and_code "student-only as TEACHER" 403 FORBIDDEN GET "/api/v1/test-rbac/student-only" "$TEACHER_ACCESS"
-
-assert_status_and_code "teacher-or-admin as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/teacher-or-admin" "$ADMIN_ACCESS"
-assert_status_and_code "teacher-or-admin as TEACHER" 200 SUCCESS GET "/api/v1/test-rbac/teacher-or-admin" "$TEACHER_ACCESS"
-assert_status_and_code "teacher-or-admin as STUDENT" 403 FORBIDDEN GET "/api/v1/test-rbac/teacher-or-admin" "$STUDENT_ACCESS"
-
-assert_status_and_code "EXAM_CREATE as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/permission/exam-create" "$ADMIN_ACCESS"
-assert_status_and_code "EXAM_CREATE as TEACHER" 200 SUCCESS GET "/api/v1/test-rbac/permission/exam-create" "$TEACHER_ACCESS"
-assert_status_and_code "EXAM_CREATE as STUDENT" 403 FORBIDDEN GET "/api/v1/test-rbac/permission/exam-create" "$STUDENT_ACCESS"
-
-assert_status_and_code "EXAM_READ as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/permission/exam-read" "$ADMIN_ACCESS"
-assert_status_and_code "EXAM_READ as TEACHER" 200 SUCCESS GET "/api/v1/test-rbac/permission/exam-read" "$TEACHER_ACCESS"
-assert_status_and_code "EXAM_READ as STUDENT" 200 SUCCESS GET "/api/v1/test-rbac/permission/exam-read" "$STUDENT_ACCESS"
-
-assert_status_and_code "USER_DELETE as ADMIN" 200 SUCCESS GET "/api/v1/test-rbac/permission/user-delete" "$ADMIN_ACCESS"
-assert_status_and_code "USER_DELETE as TEACHER" 403 FORBIDDEN GET "/api/v1/test-rbac/permission/user-delete" "$TEACHER_ACCESS"
-assert_status_and_code "USER_DELETE as STUDENT" 403 FORBIDDEN GET "/api/v1/test-rbac/permission/user-delete" "$STUDENT_ACCESS"
+assert_status_and_code "EXAM_CREATE as STUDENT blocked" 403 FORBIDDEN POST "/api/v1/exams" "$STUDENT_ACCESS" '{"title":"Forbidden Exam"}'
+assert_status_and_code "TOPIC_MANAGE as TEACHER blocked" 403 FORBIDDEN POST "/api/v1/topics" "$TEACHER_ACCESS" '{"educationLevel":"THPT","subject":"Toán","name":"Forbidden"}'
+assert_status_and_code "TOPIC_MANAGE as STUDENT blocked" 403 FORBIDDEN POST "/api/v1/topics" "$STUDENT_ACCESS" '{"educationLevel":"THPT","subject":"Toán","name":"Forbidden"}'
 
 echo "=== 5. Checking /api/v1/users (ADMIN only) & /api/v1/auth/me ==="
 USERS_RAW=$(http_call GET "/api/v1/users?keyword=e&page=0&size=10&sortBy=createdAt&sortDir=DESC" "$ADMIN_ACCESS")
@@ -229,10 +218,10 @@ assert_status_and_code "PUT /api/v1/auth/me as STUDENT" 200 SUCCESS PUT "/api/v1
 assert_status_and_code "Restore student fullName via PUT /api/v1/auth/me" 200 SUCCESS PUT "/api/v1/auth/me" "$STUDENT_ACCESS" '{"fullName":"Demo Student"}'
 
 echo "=== 6. Checking GlobalExceptionHandler Endpoints ==="
-assert_status_and_code "ResourceNotFoundException -> 404" 404 RESOURCE_NOT_FOUND GET "/api/v1/test-rbac/error/not-found" "$STUDENT_ACCESS"
-assert_status_and_code "AppException(CONFLICT) -> 409" 409 CONFLICT GET "/api/v1/test-rbac/error/business" "$STUDENT_ACCESS"
+assert_status_and_code "Missing user -> 404" 404 RESOURCE_NOT_FOUND GET "/api/v1/users/00000000-0000-0000-0000-000000000000" "$ADMIN_ACCESS"
+assert_status_and_code "Duplicate admin user -> 409" 409 USER_USERNAME_ALREADY_EXISTS POST "/api/v1/users" "$ADMIN_ACCESS" '{"username":"admin","email":"dup-admin@exam.local","password":"Password@123","fullName":"Dup Admin","role":"STUDENT"}'
 
-VAL_RAW=$(http_call POST "/api/v1/test-rbac/error/validation" "$STUDENT_ACCESS" '{}')
+VAL_RAW=$(http_call POST "/api/v1/users" "$ADMIN_ACCESS" '{}')
 VAL_STATUS=$(printf '%s\n' "$VAL_RAW" | head -n1)
 VAL_BODY=$(printf '%s\n' "$VAL_RAW" | tail -n +2)
 [ "$VAL_STATUS" = "400" ] || fail "Validation error expected 400, got $VAL_STATUS | body=$VAL_BODY"
@@ -243,21 +232,6 @@ if payload.get("code") != "VALIDATION_ERROR" or len(payload.get("errors") or [])
     raise SystemExit(f"unexpected validation payload: {sys.argv[1]}")
 ' "$VAL_BODY"
 log_pass "Validation exception -> 400 VALIDATION_ERROR with field errors"
-
-UNEXP_RAW=$(http_call GET "/api/v1/test-rbac/error/unexpected" "$STUDENT_ACCESS")
-UNEXP_STATUS=$(printf '%s\n' "$UNEXP_RAW" | head -n1)
-UNEXP_BODY=$(printf '%s\n' "$UNEXP_RAW" | tail -n +2)
-[ "$UNEXP_STATUS" = "500" ] || fail "Unexpected error expected 500, got $UNEXP_STATUS | body=$UNEXP_BODY"
-python3 -c '
-import json, sys
-payload = json.loads(sys.argv[1])
-actual_code = payload.get("code")
-if actual_code != "INTERNAL_ERROR":
-    raise SystemExit(f"expected INTERNAL_ERROR, got {actual_code}")
-if "Sensitive internal error detail" in sys.argv[1]:
-    raise SystemExit("internal exception message leaked to client")
-' "$UNEXP_BODY"
-log_pass "Unexpected RuntimeException -> 500 INTERNAL_ERROR without leaking details"
 
 echo "=== 7. Checking Refresh Rotation & Logout Blacklist ==="
 REF_RAW=$(http_call POST "/api/v1/auth/refresh" "" "{\"refreshToken\":\"$STUDENT_REFRESH\"}")

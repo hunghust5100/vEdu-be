@@ -7,5 +7,6 @@ public enum UserStatus {
     ACTIVE,
     INACTIVE,
     LOCKED,
-    PENDING_VERIFICATION
+    PENDING_VERIFICATION,
+    DELETED
 }

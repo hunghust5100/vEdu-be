@@ -75,8 +75,8 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse login(LoginRequest request) {
         String identifier = request.identifier().trim();
-        User user = userRepository.findByUsernameIgnoreCase(identifier)
-                .or(() -> userRepository.findByEmailIgnoreCase(identifier))
+        User user = userRepository.findByUsernameIgnoreCaseAndStatusNot(identifier, UserStatus.DELETED)
+                .or(() -> userRepository.findByEmailIgnoreCaseAndStatusNot(identifier, UserStatus.DELETED))
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_INVALID_CREDENTIALS));
 
         ensureUserActive(user);
@@ -104,7 +104,7 @@ public class AuthServiceImpl implements AuthService {
             throw new AppException(ErrorCode.AUTH_INVALID_TOKEN, "Refresh token is invalid or revoked");
         }
 
-        User user = userRepository.findById(claims.userId())
+        User user = userRepository.findByIdAndStatusNot(claims.userId(), UserStatus.DELETED)
                 .orElseThrow(() -> new AppException(ErrorCode.AUTH_INVALID_TOKEN));
         ensureUserActive(user);
 

@@ -46,4 +46,22 @@ public interface TopicRepository extends JpaRepository<Topic, UUID>, JpaSpecific
             @Param("level") EducationLevel level,
             @Param("excluded") TopicStatus excluded
     );
+
+    @Query(
+            value = """
+                    WITH RECURSIVE subtree AS (
+                        SELECT id, 0 AS rel_depth
+                        FROM topics
+                        WHERE id = :rootId AND status <> 'DELETED'
+                        UNION ALL
+                        SELECT t.id, s.rel_depth + 1
+                        FROM topics t
+                        INNER JOIN subtree s ON t.parent_id = s.id
+                        WHERE t.status <> 'DELETED' AND s.rel_depth < 10
+                    )
+                    SELECT id, rel_depth FROM subtree
+                    """,
+            nativeQuery = true
+    )
+    List<Object[]> findSubtreeIdsWithDepth(@Param("rootId") UUID rootId);
 }
