@@ -16,7 +16,7 @@ class ProductionSecurityValidatorTest {
         ProductionSecurityValidator validator = createValidator(
                 env,
                 ProductionSecurityValidator.DEFAULT_JWT_SECRET,
-                ProductionSecurityValidator.DEFAULT_AI_API_KEY,
+                ProductionSecurityValidator.DEFAULT_AI_CLIENT_API_KEY,
                 ProductionSecurityValidator.DEFAULT_AI_WEBHOOK_SECRET,
                 ProductionSecurityValidator.DEFAULT_S3_SECRET_KEY,
                 true,
@@ -35,7 +35,7 @@ class ProductionSecurityValidatorTest {
         ProductionSecurityValidator validator = createValidator(
                 env,
                 ProductionSecurityValidator.DEFAULT_JWT_SECRET,
-                ProductionSecurityValidator.DEFAULT_AI_API_KEY,
+                ProductionSecurityValidator.DEFAULT_AI_CLIENT_API_KEY,
                 ProductionSecurityValidator.DEFAULT_AI_WEBHOOK_SECRET,
                 ProductionSecurityValidator.DEFAULT_S3_SECRET_KEY,
                 true,

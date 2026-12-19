@@ -114,6 +114,25 @@ class OcrControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
     }
 
+    @Test
+    void getOcrJobLogs_blocksTeacherAndAllowsAdmin() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        UserPrincipal teacher = createPrincipal(UserRole.TEACHER);
+        UserPrincipal admin = createPrincipal(UserRole.ADMIN);
+        when(ocrJobService.getOcrJobLogs(any(), any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/ocr/jobs/{id}/logs", jobId)
+                        .with(user(teacher)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/ocr/jobs/{id}/logs", jobId)
+                        .with(user(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
     private UserPrincipal createPrincipal(UserRole role) {
         User user = User.builder()
                 .username(role.name().toLowerCase())

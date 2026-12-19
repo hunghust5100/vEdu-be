@@ -135,7 +135,7 @@ class OcrJobServiceImplTest {
         });
 
         OcrJobResponse response = service.submitOcrJob(
-                new CreateOcrJobRequest(fileId, "default", "gemini-2.5-flash", "low", null, false, true),
+                new CreateOcrJobRequest(fileId, "standard", false, true),
                 teacher
         );
 
@@ -143,6 +143,8 @@ class OcrJobServiceImplTest {
         assertThat(response.aiJobId()).isNull();
         assertThat(response.status()).isEqualTo(OcrJobStatus.QUEUED);
         assertThat(response.autoImport()).isTrue();
+        assertThat(response.model()).isNull();
+        assertThat(response.pipelineType()).isNull();
 
         verify(aiServiceClient, never()).enqueueOcrJob(any());
         ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
@@ -156,9 +158,8 @@ class OcrJobServiceImplTest {
                 .containsEntry("ocrJobId", localJobId.toString())
                 .containsEntry("sourceFileId", fileId.toString())
                 .containsEntry("sourceFilename", "DeToan.pdf")
-                .containsEntry("configCode", "default")
-                .containsEntry("model", "gemini-2.5-flash")
-                .containsEntry("thinking", "low");
+                .containsEntry("configCode", "standard")
+                .doesNotContainKeys("model", "thinking", "extraConfig");
     }
 
     @Test
@@ -193,19 +194,22 @@ class OcrJobServiceImplTest {
                 aiJobId, localJobId.toString(), "ocr", "llm", "gemini-2.5-flash", "succeeded",
                 Map.of("exam", Map.of("schemaVersion", "1.0", "meta", Map.of("title", "Sync Exam"), "sections", List.of())),
                 100, 200, 0, BigDecimal.ZERO, BigDecimal.ZERO, Map.of(), 1200, null, "none",
-                Instant.now(), Instant.now()
+                Instant.now(), Instant.now(), Instant.now()
         ));
         when(ocrJobRepository.findByIdAndDeletedAtIsNull(localJobId)).thenReturn(Optional.of(persisted));
         when(ocrJobRepository.save(any(OcrJob.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OcrJobResponse response = service.submitOcrJob(
-                new CreateOcrJobRequest(fileId, "default", null, null, null, true, false),
+                new CreateOcrJobRequest(fileId, "standard", true, false),
                 teacher
         );
 
         assertThat(response.id()).isEqualTo(localJobId);
         assertThat(response.aiJobId()).isEqualTo(aiJobId);
         assertThat(response.status()).isEqualTo(OcrJobStatus.SUCCEEDED);
+        // Teacher must not see internal pipelineType or model
+        assertThat(response.pipelineType()).isNull();
+        assertThat(response.model()).isNull();
         verify(outboxService, never()).publish(any(), any(), any(), any());
     }
 
@@ -219,7 +223,7 @@ class OcrJobServiceImplTest {
         ));
 
         assertThatThrownBy(() -> service.submitOcrJob(
-                new CreateOcrJobRequest(fileId, null, null, null, null, false, false),
+                new CreateOcrJobRequest(fileId, null, false, false),
                 teacher
         ))
                 .isInstanceOf(AppException.class)
@@ -288,5 +292,77 @@ class OcrJobServiceImplTest {
         assertThat(existing.getImportedExamId()).isEqualTo(importedExamId);
         verify(ocrExamImporter).prepareImport(any(), eq(aiJobId), eq(existing.getSourceFileId()), eq("DeToan"), eq(null), eq(teacher));
         verify(ocrExamImporter).persistPreparedImport(eq(prepared), eq(teacher));
+    }
+
+    @Test
+    void handleAiWebhook_ignoresDuplicateTerminalWebhookAfterImport() {
+        UUID localJobId = UUID.randomUUID();
+        UUID aiJobId = UUID.randomUUID();
+        OcrJob alreadyImported = OcrJob.builder()
+                .aiJobId(aiJobId)
+                .sourceFileId(UUID.randomUUID())
+                .sourceFilename("DeToan.pdf")
+                .status(OcrJobStatus.SUCCEEDED)
+                .autoImport(true)
+                .importedExamId(UUID.randomUUID())
+                .ownerId(teacher.getId())
+                .build();
+        alreadyImported.setId(localJobId);
+
+        String webhookJson = """
+                {
+                  "event": "job.completed",
+                  "job_id": "%s",
+                  "external_id": "%s",
+                  "status": "succeeded"
+                }
+                """.formatted(aiJobId, localJobId);
+        byte[] rawBody = webhookJson.getBytes(StandardCharsets.UTF_8);
+        String signature = webhookVerifier.sign(rawBody);
+
+        when(ocrJobRepository.findByIdAndDeletedAtIsNull(localJobId)).thenReturn(Optional.of(alreadyImported));
+
+        service.handleAiWebhook(rawBody, signature, "job.completed");
+
+        verify(ocrJobRepository, never()).save(any());
+        verify(ocrExamImporter, never()).prepareImport(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void getOcrJob_exposesInternalModelToAdminAndHidesFromTeacher() {
+        UUID jobId = UUID.randomUUID();
+        OcrJob job = OcrJob.builder()
+                .aiJobId(UUID.randomUUID())
+                .sourceFileId(UUID.randomUUID())
+                .sourceFilename("DeToan.pdf")
+                .serviceCode("ocr")
+                .configCode("standard")
+                .pipelineType("llm")
+                .model("gemini-2.5-flash")
+                .status(OcrJobStatus.SUCCEEDED)
+                .ownerId(teacher.getId())
+                .build();
+        job.setId(jobId);
+
+        User adminUser = User.builder()
+                .username("admin")
+                .email("admin@exam.local")
+                .passwordHash("hash")
+                .fullName("Admin")
+                .role(UserRole.ADMIN)
+                .status(UserStatus.ACTIVE)
+                .build();
+        adminUser.setId(UUID.randomUUID());
+        UserPrincipal admin = UserPrincipal.from(adminUser);
+
+        when(ocrJobRepository.findByIdAndDeletedAtIsNull(jobId)).thenReturn(Optional.of(job));
+
+        OcrJobResponse teacherView = service.getOcrJob(jobId, teacher);
+        assertThat(teacherView.pipelineType()).isNull();
+        assertThat(teacherView.model()).isNull();
+
+        OcrJobResponse adminView = service.getOcrJob(jobId, admin);
+        assertThat(adminView.pipelineType()).isEqualTo("llm");
+        assertThat(adminView.model()).isEqualTo("gemini-2.5-flash");
     }
 }

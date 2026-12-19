@@ -6,10 +6,11 @@ import com.edu.exam.exam.dto.ExamFullResponse;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
 import com.edu.exam.ocr.client.AiServiceClient;
-import com.edu.exam.ocr.client.dto.AiServiceConfigResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogOptionResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogServiceResponse;
+import com.edu.exam.ocr.client.dto.AiServiceJobLogResponse;
 import com.edu.exam.ocr.client.dto.AiServiceJobResponse;
 import com.edu.exam.ocr.client.dto.AiServiceRunRequest;
-import com.edu.exam.ocr.client.dto.AiServiceRunRequest.AiJobOverrides;
 import com.edu.exam.ocr.client.dto.AiWebhookPayload;
 import com.edu.exam.ocr.dto.CreateOcrJobRequest;
 import com.edu.exam.ocr.dto.ImportOcrExamRequest;
@@ -92,8 +93,14 @@ public class OcrJobServiceImpl implements OcrJobService {
     }
 
     @Override
-    public List<AiServiceConfigResponse> listAvailableConfigs(boolean activeOnly) {
-        return aiServiceClient.listOcrConfigs(activeOnly);
+    public AiCatalogServiceResponse getOcrCatalog() {
+        return aiServiceClient.getOcrCatalog()
+                .orElseGet(AiCatalogServiceResponse::emptyOcrCatalog);
+    }
+
+    @Override
+    public List<AiCatalogOptionResponse> listAvailableConfigs() {
+        return aiServiceClient.listOcrCatalogOptions();
     }
 
     @Override
@@ -118,17 +125,6 @@ public class OcrJobServiceImpl implements OcrJobService {
             if (cleanConfigCode != null) {
                 outboxPayload.put("configCode", cleanConfigCode);
             }
-            String cleanModel = trimToNull(request.model());
-            if (cleanModel != null) {
-                outboxPayload.put("model", cleanModel);
-            }
-            String cleanThinking = trimToNull(request.thinking());
-            if (cleanThinking != null) {
-                outboxPayload.put("thinking", cleanThinking);
-            }
-            if (request.extraConfig() != null && !request.extraConfig().isEmpty()) {
-                outboxPayload.put("extraConfig", request.extraConfig());
-            }
 
             outboxService.publish(
                     "OCR_JOB",
@@ -136,7 +132,7 @@ public class OcrJobServiceImpl implements OcrJobService {
                     OutboxEventType.OCR_JOB_DISPATCH,
                     outboxPayload
             );
-            return toResponse(job);
+            return toResponse(job, actor);
         });
     }
 
@@ -154,14 +150,11 @@ public class OcrJobServiceImpl implements OcrJobService {
             Map<String, Object> aiInput = new LinkedHashMap<>();
             aiInput.put("file_url", presignedFileUrl);
             aiInput.put("filename", sourceFile.originalFilename());
-            aiInput.put("exam_id", job.getId().toString());
 
-            AiJobOverrides overrides = buildOverrides(request.model(), request.thinking(), request.extraConfig());
             AiServiceRunRequest aiRequest = new AiServiceRunRequest(
                     job.getId().toString(),
                     trimToNull(request.configCode()),
-                    aiInput,
-                    overrides
+                    aiInput
             );
             return new PreparedSyncDispatch(job.getId(), aiRequest);
         });
@@ -190,12 +183,12 @@ public class OcrJobServiceImpl implements OcrJobService {
             boolean shouldAutoImport = job.isAutoImport()
                     && job.getStatus() == OcrJobStatus.SUCCEEDED
                     && job.getImportedExamId() == null;
-            return new SyncCompletionSnapshot(toResponse(job), shouldAutoImport, job.getOwnerId());
+            return new SyncCompletionSnapshot(toResponse(job, actor), shouldAutoImport, job.getOwnerId());
         });
 
         if (completed.shouldAutoImport()) {
             tryAutoImportOutsideTx(prepared.jobId(), actor);
-            return transactionTemplate.execute(status -> toResponse(findNonDeletedOrThrow(prepared.jobId())));
+            return transactionTemplate.execute(status -> toResponse(findNonDeletedOrThrow(prepared.jobId()), actor));
         }
         return completed.response();
     }
@@ -218,7 +211,6 @@ public class OcrJobServiceImpl implements OcrJobService {
                 .sourceFilename(sourceFile.originalFilename())
                 .serviceCode("ocr")
                 .configCode(trimToNull(request.configCode()))
-                .model(trimToNull(request.model()))
                 .status(OcrJobStatus.QUEUED)
                 .autoImport(request.isAutoImport())
                 .ownerId(actor.getId())
@@ -231,8 +223,6 @@ public class OcrJobServiceImpl implements OcrJobService {
     public OcrJobResponse uploadAndSubmitOcrJob(
             MultipartFile file,
             String configCode,
-            String model,
-            String thinking,
             boolean sync,
             boolean autoImport,
             UserPrincipal actor
@@ -244,7 +234,7 @@ public class OcrJobServiceImpl implements OcrJobService {
                 actor
         );
         return submitOcrJob(
-                new CreateOcrJobRequest(uploaded.id(), configCode, model, thinking, null, sync, autoImport),
+                new CreateOcrJobRequest(uploaded.id(), configCode, sync, autoImport),
                 actor
         );
     }
@@ -253,7 +243,17 @@ public class OcrJobServiceImpl implements OcrJobService {
     public OcrJobResponse getOcrJob(UUID id, UserPrincipal actor) {
         OcrJob job = findNonDeletedOrThrow(id);
         assertCanAccess(job, actor);
-        return toResponse(job);
+        return toResponse(job, actor);
+    }
+
+    @Override
+    public List<AiServiceJobLogResponse> getOcrJobLogs(UUID id, Integer limit, UserPrincipal actor) {
+        OcrJob job = findNonDeletedOrThrow(id);
+        assertCanAccess(job, actor);
+        if (job.getAiJobId() == null) {
+            return List.of();
+        }
+        return aiServiceClient.listJobLogs(job.getAiJobId(), limit);
     }
 
     @Override
@@ -266,12 +266,13 @@ public class OcrJobServiceImpl implements OcrJobService {
             Pageable pageable,
             UserPrincipal actor
     ) {
-        UUID effectiveOwnerId = canManageAll(actor) ? ownerId : actor.getId();
+        boolean includeInternalMeta = canManageAll(actor);
+        UUID effectiveOwnerId = includeInternalMeta ? ownerId : actor.getId();
         Page<OcrJob> page = ocrJobRepository.findAll(
                 OcrJobSpecification.withFilters(keyword, status, sourceFileId, imported, effectiveOwnerId),
                 pageable
         );
-        return PageResponse.from(page, this::toSummaryResponse);
+        return PageResponse.from(page, job -> toSummaryResponse(job, includeInternalMeta));
     }
 
     @Override
@@ -295,12 +296,12 @@ public class OcrJobServiceImpl implements OcrJobService {
             boolean shouldAutoImport = job.isAutoImport()
                     && job.getStatus() == OcrJobStatus.SUCCEEDED
                     && job.getImportedExamId() == null;
-            return new SyncCompletionSnapshot(toResponse(job), shouldAutoImport, job.getOwnerId());
+            return new SyncCompletionSnapshot(toResponse(job, actor), shouldAutoImport, job.getOwnerId());
         });
 
         if (completed.shouldAutoImport()) {
             tryAutoImportOutsideTx(id, actor);
-            return transactionTemplate.execute(status -> toResponse(findNonDeletedOrThrow(id)));
+            return transactionTemplate.execute(status -> toResponse(findNonDeletedOrThrow(id), actor));
         }
         return completed.response();
     }
@@ -407,6 +408,17 @@ public class OcrJobServiceImpl implements OcrJobService {
             }
 
             OcrJob job = maybeJob.get();
+            OcrJobStatus nextStatus = resolveStatusFromWebhook(payload, eventHeader);
+            boolean alreadyTerminal = job.getStatus() == OcrJobStatus.SUCCEEDED || job.getStatus() == OcrJobStatus.FAILED;
+            boolean needsAutoImport = job.isAutoImport()
+                    && nextStatus == OcrJobStatus.SUCCEEDED
+                    && job.getImportedExamId() == null;
+            if (alreadyTerminal && job.getStatus() == nextStatus && !needsAutoImport) {
+                log.debug("Ignoring duplicate terminal AI webhook event='{}' for ocrJobId={} (status={})",
+                        payload.event(), job.getId(), job.getStatus());
+                return null;
+            }
+
             if (payload.jobId() != null && job.getAiJobId() == null) {
                 job.setAiJobId(payload.jobId());
             }
@@ -417,7 +429,6 @@ public class OcrJobServiceImpl implements OcrJobService {
                 job.setModel(payload.model());
             }
 
-            OcrJobStatus nextStatus = resolveStatusFromWebhook(payload, eventHeader);
             job.setStatus(nextStatus);
             job.setErrorMessage(payload.error());
 
@@ -658,16 +669,6 @@ public class OcrJobServiceImpl implements OcrJobService {
         return out;
     }
 
-    private AiJobOverrides buildOverrides(String model, String thinking, Map<String, Object> extraConfig) {
-        String cleanModel = trimToNull(model);
-        String cleanThinking = trimToNull(thinking);
-        Map<String, Object> cleanConfig = (extraConfig != null && !extraConfig.isEmpty()) ? extraConfig : null;
-        if (cleanModel == null && cleanThinking == null && cleanConfig == null) {
-            return null;
-        }
-        return new AiJobOverrides(cleanModel, cleanThinking, cleanConfig);
-    }
-
     private OcrJob findNonDeletedOrThrow(UUID id) {
         return ocrJobRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new AppException(ErrorCode.OCR_JOB_NOT_FOUND));
@@ -688,7 +689,8 @@ public class OcrJobServiceImpl implements OcrJobService {
                 .anyMatch(auth -> Permission.EXAM_MANAGE_ALL.name().equals(auth.getAuthority()));
     }
 
-    private OcrJobResponse toResponse(OcrJob job) {
+    private OcrJobResponse toResponse(OcrJob job, UserPrincipal actor) {
+        boolean includeInternalMeta = canManageAll(actor);
         return new OcrJobResponse(
                 job.getId(),
                 job.getAiJobId(),
@@ -696,8 +698,8 @@ public class OcrJobServiceImpl implements OcrJobService {
                 job.getSourceFilename(),
                 job.getServiceCode(),
                 job.getConfigCode(),
-                job.getPipelineType(),
-                job.getModel(),
+                includeInternalMeta ? job.getPipelineType() : null,
+                includeInternalMeta ? job.getModel() : null,
                 job.getStatus(),
                 job.isAutoImport(),
                 job.getRawOutput(),
@@ -719,15 +721,15 @@ public class OcrJobServiceImpl implements OcrJobService {
         );
     }
 
-    private OcrJobSummaryResponse toSummaryResponse(OcrJob job) {
+    private OcrJobSummaryResponse toSummaryResponse(OcrJob job, boolean includeInternalMeta) {
         return new OcrJobSummaryResponse(
                 job.getId(),
                 job.getAiJobId(),
                 job.getSourceFileId(),
                 job.getSourceFilename(),
                 job.getConfigCode(),
-                job.getPipelineType(),
-                job.getModel(),
+                includeInternalMeta ? job.getPipelineType() : null,
+                includeInternalMeta ? job.getModel() : null,
                 job.getStatus(),
                 job.isAutoImport(),
                 job.getSchemaErrors() != null ? job.getSchemaErrors().size() : 0,

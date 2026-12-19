@@ -29,6 +29,7 @@ public record AiServiceJobResponse(
         String error,
         @JsonProperty("webhook_status") String webhookStatus,
         @JsonProperty("created_at") Instant createdAt,
+        @JsonProperty("started_at") Instant startedAt,
         @JsonProperty("finished_at") Instant finishedAt
 ) {
 }

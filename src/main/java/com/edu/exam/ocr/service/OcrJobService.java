@@ -2,7 +2,9 @@ package com.edu.exam.ocr.service;
 
 import com.edu.exam.common.response.PageResponse;
 import com.edu.exam.exam.dto.ExamFullResponse;
-import com.edu.exam.ocr.client.dto.AiServiceConfigResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogOptionResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogServiceResponse;
+import com.edu.exam.ocr.client.dto.AiServiceJobLogResponse;
 import com.edu.exam.ocr.dto.CreateOcrJobRequest;
 import com.edu.exam.ocr.dto.ImportOcrExamRequest;
 import com.edu.exam.ocr.dto.OcrJobResponse;
@@ -19,21 +21,23 @@ import org.springframework.web.multipart.MultipartFile;
  */
 public interface OcrJobService {
 
-    List<AiServiceConfigResponse> listAvailableConfigs(boolean activeOnly);
+    AiCatalogServiceResponse getOcrCatalog();
+
+    List<AiCatalogOptionResponse> listAvailableConfigs();
 
     OcrJobResponse submitOcrJob(CreateOcrJobRequest request, UserPrincipal actor);
 
     OcrJobResponse uploadAndSubmitOcrJob(
             MultipartFile file,
             String configCode,
-            String model,
-            String thinking,
             boolean sync,
             boolean autoImport,
             UserPrincipal actor
     );
 
     OcrJobResponse getOcrJob(UUID id, UserPrincipal actor);
+
+    List<AiServiceJobLogResponse> getOcrJobLogs(UUID id, Integer limit, UserPrincipal actor);
 
     PageResponse<OcrJobSummaryResponse> searchOcrJobs(
             String keyword,

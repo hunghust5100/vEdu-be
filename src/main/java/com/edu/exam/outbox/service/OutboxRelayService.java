@@ -8,6 +8,7 @@ import com.edu.exam.outbox.repository.OutboxEventRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,18 @@ public class OutboxRelayService {
                 handler.handle(event);
                 markProcessed(event.getId());
                 processedCount++;
+            } catch (NonRetryableOutboxException ex) {
+                String reason = truncateError(
+                        ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()
+                );
+                log.error(
+                        "Outbox event {} ({}) failed with non-retryable error; moving straight to DEAD: {}",
+                        event.getId(),
+                        event.getEventType(),
+                        reason
+                );
+                markDeadImmediately(event.getId(), reason);
+                notifyDeadLetterSafely(handler, event, reason);
             } catch (RuntimeException ex) {
                 log.warn(
                         "Outbox event {} ({}, attempt {}/{}) failed: {}",
@@ -94,7 +107,13 @@ public class OutboxRelayService {
                         event.getMaxRetries(),
                         ex.getMessage()
                 );
-                scheduleRetryOrMarkDead(event.getId(), ex);
+                String reason = truncateError(
+                        ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()
+                );
+                boolean movedToDead = scheduleRetryOrMarkDead(event.getId(), reason);
+                if (movedToDead) {
+                    notifyDeadLetterSafely(handler, event, reason);
+                }
             }
         }
         return processedCount;
@@ -102,6 +121,7 @@ public class OutboxRelayService {
 
     public int recoverStaleLocks() {
         Instant cutoff = Instant.now(clock).minusSeconds(outboxProperties.getStaleLockTimeoutSeconds());
+        List<OutboxEvent> deadEvents = new ArrayList<>();
         Integer recovered = transactionTemplate.execute(status -> {
             List<OutboxEvent> stale = outboxEventRepository.findStaleProcessingForUpdate(
                     cutoff,
@@ -118,6 +138,7 @@ public class OutboxRelayService {
                 event.setLastError("Recovered stale PROCESSING lock after timeout");
                 if (nextRetryCount >= event.getMaxRetries()) {
                     event.setStatus(OutboxEventStatus.DEAD);
+                    deadEvents.add(event);
                 } else {
                     event.setStatus(OutboxEventStatus.PENDING);
                     event.setNextRetryAt(now);
@@ -127,6 +148,9 @@ public class OutboxRelayService {
             log.warn("Recovered {} stale PROCESSING outbox events", stale.size());
             return stale.size();
         });
+        for (OutboxEvent dead : deadEvents) {
+            notifyDeadLetterSafely(handlersByType.get(dead.getEventType()), dead, dead.getLastError());
+        }
         return recovered != null ? recovered : 0;
     }
 
@@ -180,24 +204,41 @@ public class OutboxRelayService {
         }));
     }
 
-    private void scheduleRetryOrMarkDead(UUID eventId, RuntimeException ex) {
-        transactionTemplate.executeWithoutResult(status -> outboxEventRepository.findById(eventId).ifPresent(event -> {
-            int nextRetryCount = event.getRetryCount() + 1;
-            event.setRetryCount(nextRetryCount);
-            event.setLockedAt(null);
-            event.setLastError(truncateError(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
+    private boolean scheduleRetryOrMarkDead(UUID eventId, String reason) {
+        Boolean movedToDead = transactionTemplate.execute(status -> outboxEventRepository.findById(eventId)
+                .map(event -> {
+                    int nextRetryCount = event.getRetryCount() + 1;
+                    event.setRetryCount(nextRetryCount);
+                    event.setLockedAt(null);
+                    event.setLastError(reason);
 
-            if (nextRetryCount >= event.getMaxRetries()) {
-                event.setStatus(OutboxEventStatus.DEAD);
-                log.error("Outbox event {} ({}) exhausted {} retries and moved to DEAD",
-                        event.getId(), event.getEventType(), event.getMaxRetries());
-            } else {
-                long delaySeconds = computeBackoffSeconds(nextRetryCount);
-                event.setStatus(OutboxEventStatus.PENDING);
-                event.setNextRetryAt(Instant.now(clock).plusSeconds(delaySeconds));
-            }
-            outboxEventRepository.save(event);
-        }));
+                    boolean dead = nextRetryCount >= event.getMaxRetries();
+                    if (dead) {
+                        event.setStatus(OutboxEventStatus.DEAD);
+                        log.error("Outbox event {} ({}) exhausted {} retries and moved to DEAD",
+                                event.getId(), event.getEventType(), event.getMaxRetries());
+                    } else {
+                        long delaySeconds = computeBackoffSeconds(nextRetryCount);
+                        event.setStatus(OutboxEventStatus.PENDING);
+                        event.setNextRetryAt(Instant.now(clock).plusSeconds(delaySeconds));
+                    }
+                    outboxEventRepository.save(event);
+                    return dead;
+                })
+                .orElse(false));
+        return Boolean.TRUE.equals(movedToDead);
+    }
+
+    private void notifyDeadLetterSafely(OutboxEventHandler handler, OutboxEvent event, String reason) {
+        if (handler == null) {
+            return;
+        }
+        try {
+            handler.onDeadLetter(event, reason);
+        } catch (RuntimeException callbackEx) {
+            log.warn("onDeadLetter callback failed for outbox event {} ({}): {}",
+                    event.getId(), event.getEventType(), callbackEx.getMessage());
+        }
     }
 
     long computeBackoffSeconds(int attemptNumber) {

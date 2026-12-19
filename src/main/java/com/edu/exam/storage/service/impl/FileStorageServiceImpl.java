@@ -365,7 +365,7 @@ public class FileStorageServiceImpl implements FileStorageService {
                 : Duration.ofSeconds(storageProperties.getPresignedDownloadTtlSeconds());
 
         String disposition = buildContentDisposition(file.getOriginalFilename(), false);
-        return objectStorageClient.generatePresignedGetUrl(
+        return objectStorageClient.generateInternalPresignedGetUrl(
                 file.getBucket(),
                 file.getObjectKey(),
                 effectiveTtl,

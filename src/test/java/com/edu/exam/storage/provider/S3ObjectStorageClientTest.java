@@ -164,4 +164,29 @@ class S3ObjectStorageClientTest {
         assertThat(putResult.url()).contains("exam-files/b.pdf");
         assertThat(putResult.requiredHeaders()).containsEntry("Content-Type", "application/pdf");
     }
+
+    @Test
+    void generateInternalPresignedGetUrl_usesInternalPresigner() throws Exception {
+        S3Presigner internalPresigner = mock(S3Presigner.class);
+        S3ObjectStorageClient splitClient = new S3ObjectStorageClient(s3Client, s3Presigner, internalPresigner);
+        Instant expiresAt = Instant.parse("2026-12-12T16:00:00Z");
+
+        PresignedGetObjectRequest internalReq = mock(PresignedGetObjectRequest.class);
+        when(internalReq.url())
+                .thenReturn(URI.create("http://host.docker.internal:9000/exam-files/a.pdf?sig=int").toURL());
+        when(internalReq.expiration()).thenReturn(expiresAt);
+        when(internalPresigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(internalReq);
+
+        PresignedUrlResult result = splitClient.generateInternalPresignedGetUrl(
+                "exam-files",
+                "a.pdf",
+                Duration.ofMinutes(30),
+                "attachment; filename=\"a.pdf\"",
+                "application/pdf"
+        );
+
+        assertThat(result.url()).startsWith("http://host.docker.internal:9000/");
+        verify(internalPresigner).presignGetObject(any(GetObjectPresignRequest.class));
+        verify(s3Presigner, never()).presignGetObject(any(GetObjectPresignRequest.class));
+    }
 }

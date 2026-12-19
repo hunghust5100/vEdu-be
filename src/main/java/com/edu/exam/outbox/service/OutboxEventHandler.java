@@ -12,4 +12,11 @@ public interface OutboxEventHandler {
     OutboxEventType supportedEventType();
 
     void handle(OutboxEvent event);
+
+    /**
+     * Hook tùy chọn chạy NGOÀI transaction DB khi sự kiện bị chuyển sang {@code DEAD}
+     * (do lỗi không thể retry hoặc đã cạn {@code maxRetries}).
+     */
+    default void onDeadLetter(OutboxEvent event, String reason) {
+    }
 }

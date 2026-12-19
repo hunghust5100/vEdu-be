@@ -39,6 +39,7 @@ public class StorageProperties {
 
         private String endpoint = "http://localhost:9000";
         private String publicEndpoint = "";
+        private String internalPresignEndpoint = "";
         private String region = "us-east-1";
         private String accessKey = "";
         private String secretKey = "";
@@ -54,6 +55,16 @@ public class StorageProperties {
                 return publicEndpoint.trim();
             }
             return endpoint != null ? endpoint.trim() : "";
+        }
+
+        /**
+         * Trả về endpoint dùng để ký Presigned URL gửi sang dịch vụ nội bộ trong Docker (ví dụ {@code ai-service}).
+         */
+        public String resolveInternalPresignEndpoint() {
+            if (internalPresignEndpoint != null && !internalPresignEndpoint.isBlank()) {
+                return internalPresignEndpoint.trim();
+            }
+            return resolvePublicEndpoint();
         }
     }
 

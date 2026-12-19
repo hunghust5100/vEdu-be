@@ -28,6 +28,16 @@ public interface ObjectStorageClient {
             String responseContentType
     );
 
+    default PresignedUrlResult generateInternalPresignedGetUrl(
+            String bucket,
+            String objectKey,
+            Duration ttl,
+            String responseContentDisposition,
+            String responseContentType
+    ) {
+        return generatePresignedGetUrl(bucket, objectKey, ttl, responseContentDisposition, responseContentType);
+    }
+
     PresignedUrlResult generatePresignedPutUrl(
             String bucket,
             String objectKey,

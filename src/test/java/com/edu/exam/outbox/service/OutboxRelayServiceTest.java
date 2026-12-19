@@ -126,6 +126,26 @@ class OutboxRelayServiceTest {
         assertThat(event.getRetryCount()).isEqualTo(3);
         assertThat(event.getLockedAt()).isNull();
         assertThat(event.getLastError()).contains("Connection refused");
+        verify(ocrHandler).onDeadLetter(event, "Connection refused");
+    }
+
+    @Test
+    void relayDueEvents_movesNonRetryableFailureStraightToDeadAndCallsHook() {
+        OutboxEvent event = buildEvent(OutboxEventType.OCR_JOB_DISPATCH, 0, 3);
+        when(outboxEventRepository.findStaleProcessingForUpdate(any(), anyInt())).thenReturn(List.of());
+        when(outboxEventRepository.findDuePendingForUpdate(any(), anyInt())).thenReturn(List.of(event));
+        when(outboxEventRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(outboxEventRepository.findById(event.getId())).thenReturn(Optional.of(event));
+        when(outboxEventRepository.save(any(OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new NonRetryableOutboxException("HTTP 403 internal preset")).when(ocrHandler).handle(event);
+
+        int processed = relayService.relayDueEvents();
+
+        assertThat(processed).isZero();
+        assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.DEAD);
+        assertThat(event.getRetryCount()).isZero();
+        assertThat(event.getLastError()).contains("HTTP 403 internal preset");
+        verify(ocrHandler).onDeadLetter(event, "HTTP 403 internal preset");
     }
 
     @Test

@@ -3,9 +3,10 @@ set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 MOCK_AI_PORT="${MOCK_AI_PORT:-18001}"
-AI_API_KEY="${AI_SERVICE_API_KEY:-change-me-admin-key}"
+AI_API_KEY="${AI_SERVICE_CLIENT_API_KEY:-${AI_SERVICE_API_KEY:-change-me-client-key}}"
 WEBHOOK_SECRET="${AI_SERVICE_WEBHOOK_SECRET:-exam-ocr-webhook-secret-change-in-production}"
-EXAMPLE_JSON="${EXAMPLE_JSON:-/home/hungtunes/Hungtunes/ExamOcrTool/App/schema/exam.example.json}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+EXAMPLE_JSON="${EXAMPLE_JSON:-$(cd "$SCRIPT_DIR/../.." && pwd)/App/schema/exam.example.json}"
 
 PASS_COUNT=0
 log_pass() {
@@ -80,19 +81,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._auth_ok():
             return
-        if self.path.startswith("/api/v1/services/ocr/configs"):
-            body = json.dumps([{
-                "id": str(uuid.uuid4()),
+        if self.path.startswith("/api/v1/catalog/services/ocr"):
+            body = json.dumps({
                 "service_code": "ocr",
-                "code": "default",
-                "name": "Gemini Vision OCR",
-                "pipeline_type": "llm",
-                "model": "gemini-2.5-flash",
-                "default_thinking": "low",
-                "is_default": True,
-                "is_active": True,
-                "config": {}
-            }]).encode("utf-8")
+                "name": "Trích xuất đề thi (OCR)",
+                "description": "Chuyển đổi PDF đề thi thành JSON có cấu trúc",
+                "supports_sync": True,
+                "supports_async": True,
+                "input_modes": ["file_url", "file_base64"],
+                "default_option_code": "standard",
+                "options": [
+                    {
+                        "code": "fast",
+                        "name": "Nhanh (Tiết kiệm)",
+                        "description": "Tốc độ cao",
+                        "tier": "fast",
+                        "is_default": False,
+                        "display_order": 0
+                    },
+                    {
+                        "code": "standard",
+                        "name": "Tiêu chuẩn",
+                        "description": "Cân bằng tốc độ và độ chính xác",
+                        "tier": "standard",
+                        "is_default": True,
+                        "display_order": 1
+                    }
+                ]
+            }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -254,8 +270,10 @@ STU_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $STU
 [ "$STU_CODE" = "403" ] || fail "Student accessing /ocr/configs expected 403, got $STU_CODE"
 
 CFG_RESP=$(curl -s -S -f -H "Authorization: Bearer $TEACHER_TOKEN" "$BASE_URL/api/v1/ocr/configs")
-python3 -c 'import json,sys; items=json.loads(sys.argv[1])["data"]; assert len(items)==1 and items[0]["code"]=="default"' "$CFG_RESP"
-log_pass "RBAC verified (student 403) & listed active OCR configs from AI Service"
+python3 -c 'import json,sys; items=json.loads(sys.argv[1])["data"]; assert len(items)==2 and items[1]["code"]=="standard" and "model" not in items[1] and "pipeline_type" not in items[1]' "$CFG_RESP"
+CAT_RESP=$(curl -s -S -f -H "Authorization: Bearer $TEACHER_TOKEN" "$BASE_URL/api/v1/ocr/catalog")
+python3 -c 'import json,sys; cat=json.loads(sys.argv[1])["data"]; assert cat["service_code"]=="ocr" and cat["default_option_code"]=="standard" and len(cat["options"])==2' "$CAT_RESP"
+log_pass "RBAC verified (student 403) & fetched clean OCR Client Service Catalog from AI Service"
 
 echo "=== 2. Check Invalid Webhook Signature Rejected (HTTP 401) ==="
 BAD_WH=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/v1/webhooks/ai-service" \
@@ -266,7 +284,7 @@ BAD_WH=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/v1/webhoo
 log_pass "Rejected tampered webhook signature (HTTP 401)"
 
 echo "=== 3. Upload PDF & Submit Async OCR Job (autoImport=true) ==="
-UP_RAW=$(curl -s -S -w '\n%{http_code}' -X POST "$BASE_URL/api/v1/ocr/jobs/upload?configCode=default&autoImport=true" \
+UP_RAW=$(curl -s -S -w '\n%{http_code}' -X POST "$BASE_URL/api/v1/ocr/jobs/upload?configCode=standard&autoImport=true" \
   -H "Authorization: Bearer $TEACHER_TOKEN" \
   -F "file=@$TMP_DIR/DeThiThu2025.pdf;type=application/pdf")
 UP_CODE="${UP_RAW##*$'\n'}"

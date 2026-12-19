@@ -6,7 +6,9 @@ import com.edu.exam.common.response.PageResponse;
 import com.edu.exam.exam.dto.ExamFullResponse;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
-import com.edu.exam.ocr.client.dto.AiServiceConfigResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogOptionResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogServiceResponse;
+import com.edu.exam.ocr.client.dto.AiServiceJobLogResponse;
 import com.edu.exam.ocr.dto.CreateOcrJobRequest;
 import com.edu.exam.ocr.dto.ImportOcrExamRequest;
 import com.edu.exam.ocr.dto.OcrJobResponse;
@@ -63,13 +65,18 @@ public class OcrController {
 
     private final OcrJobService ocrJobService;
 
+    @GetMapping("/catalog")
+    @PreAuthorize("hasAuthority('OCR_RUN')")
+    @Operation(summary = "Lấy thông tin dịch vụ OCR và danh sách tùy chọn công khai từ Client Service Catalog của AI Service")
+    public ResponseEntity<ApiResponse<AiCatalogServiceResponse>> getOcrCatalog() {
+        return ResponseEntity.ok(ApiResponse.ok(ocrJobService.getOcrCatalog()));
+    }
+
     @GetMapping("/configs")
     @PreAuthorize("hasAuthority('OCR_RUN')")
-    @Operation(summary = "Lấy danh sách cấu hình OCR khả dụng từ AI Service")
-    public ResponseEntity<ApiResponse<List<AiServiceConfigResponse>>> listConfigs(
-            @RequestParam(defaultValue = "true") boolean activeOnly
-    ) {
-        return ResponseEntity.ok(ApiResponse.ok(ocrJobService.listAvailableConfigs(activeOnly)));
+    @Operation(summary = "Lấy danh sách tùy chọn OCR công khai (fast, standard, high_accuracy...) từ AI Service Catalog")
+    public ResponseEntity<ApiResponse<List<AiCatalogOptionResponse>>> listConfigs() {
+        return ResponseEntity.ok(ApiResponse.ok(ocrJobService.listAvailableConfigs()));
     }
 
     @PostMapping("/jobs")
@@ -91,14 +98,12 @@ public class OcrController {
     public ResponseEntity<ApiResponse<OcrJobResponse>> uploadAndSubmitOcrJob(
             @RequestPart("file") MultipartFile file,
             @RequestParam(required = false) String configCode,
-            @RequestParam(required = false) String model,
-            @RequestParam(required = false) String thinking,
             @RequestParam(defaultValue = "false") boolean sync,
             @RequestParam(defaultValue = "false") boolean autoImport,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         OcrJobResponse response = ocrJobService.uploadAndSubmitOcrJob(
-                file, configCode, model, thinking, sync, autoImport, principal
+                file, configCode, sync, autoImport, principal
         );
         HttpStatus status = sync ? HttpStatus.OK : HttpStatus.ACCEPTED;
         String message = sync ? "PDF uploaded and OCR completed" : "PDF uploaded and OCR job queued";
@@ -134,6 +139,17 @@ public class OcrController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(ApiResponse.ok(ocrJobService.getOcrJob(id, principal)));
+    }
+
+    @GetMapping("/jobs/{id}/logs")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Xem nhật ký bước xử lý chi tiết từ AI Service (chỉ dành cho ADMIN)")
+    public ResponseEntity<ApiResponse<List<AiServiceJobLogResponse>>> getOcrJobLogs(
+            @PathVariable UUID id,
+            @RequestParam(required = false) Integer limit,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(ocrJobService.getOcrJobLogs(id, limit, principal)));
     }
 
     @PostMapping("/jobs/{id}/sync")

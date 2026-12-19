@@ -6,8 +6,9 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.ResponseInputStream;
@@ -41,7 +42,6 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.storage.provider", havingValue = "s3", matchIfMissing = true)
 public class S3ObjectStorageClient implements ObjectStorageClient {
 
@@ -49,6 +49,22 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
+    private final S3Presigner internalS3Presigner;
+
+    @Autowired
+    public S3ObjectStorageClient(
+            S3Client s3Client,
+            S3Presigner s3Presigner,
+            @Qualifier("internalS3Presigner") S3Presigner internalS3Presigner
+    ) {
+        this.s3Client = s3Client;
+        this.s3Presigner = s3Presigner;
+        this.internalS3Presigner = internalS3Presigner;
+    }
+
+    S3ObjectStorageClient(S3Client s3Client, S3Presigner s3Presigner) {
+        this(s3Client, s3Presigner, s3Presigner);
+    }
 
     @Override
     public String providerName() {
@@ -191,6 +207,30 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
             String responseContentDisposition,
             String responseContentType
     ) {
+        return presignGetWith(s3Presigner, bucket, objectKey, ttl, responseContentDisposition, responseContentType);
+    }
+
+    @Override
+    public PresignedUrlResult generateInternalPresignedGetUrl(
+            String bucket,
+            String objectKey,
+            Duration ttl,
+            String responseContentDisposition,
+            String responseContentType
+    ) {
+        return presignGetWith(
+                internalS3Presigner, bucket, objectKey, ttl, responseContentDisposition, responseContentType
+        );
+    }
+
+    private PresignedUrlResult presignGetWith(
+            S3Presigner presigner,
+            String bucket,
+            String objectKey,
+            Duration ttl,
+            String responseContentDisposition,
+            String responseContentType
+    ) {
         try {
             GetObjectRequest.Builder getBuilder = GetObjectRequest.builder()
                     .bucket(bucket)
@@ -203,7 +243,7 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
                 getBuilder.responseContentType(responseContentType);
             }
 
-            PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(
+            PresignedGetObjectRequest presigned = presigner.presignGetObject(
                     GetObjectPresignRequest.builder()
                             .signatureDuration(ttl)
                             .getObjectRequest(getBuilder.build())

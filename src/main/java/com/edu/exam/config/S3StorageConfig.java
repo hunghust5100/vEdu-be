@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -49,9 +50,20 @@ public class S3StorageConfig {
         return builder.build();
     }
 
+    @Primary
     @Bean(destroyMethod = "close")
     public S3Presigner s3Presigner() {
         StorageProperties.S3Properties s3 = storageProperties.getS3();
+        return buildPresigner(s3, s3.resolvePublicEndpoint());
+    }
+
+    @Bean(name = "internalS3Presigner", destroyMethod = "close")
+    public S3Presigner internalS3Presigner() {
+        StorageProperties.S3Properties s3 = storageProperties.getS3();
+        return buildPresigner(s3, s3.resolveInternalPresignEndpoint());
+    }
+
+    private S3Presigner buildPresigner(StorageProperties.S3Properties s3, String endpoint) {
         S3Presigner.Builder builder = S3Presigner.builder()
                 .region(Region.of(s3.getRegion().trim()))
                 .credentialsProvider(resolveCredentialsProvider(s3))
@@ -59,9 +71,8 @@ public class S3StorageConfig {
                         .pathStyleAccessEnabled(s3.isPathStyleAccess())
                         .build());
 
-        String publicEndpoint = s3.resolvePublicEndpoint();
-        if (!publicEndpoint.isBlank()) {
-            builder.endpointOverride(URI.create(publicEndpoint));
+        if (endpoint != null && !endpoint.isBlank()) {
+            builder.endpointOverride(URI.create(endpoint));
         }
 
         return builder.build();

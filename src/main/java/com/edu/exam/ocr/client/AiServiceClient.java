@@ -2,7 +2,9 @@ package com.edu.exam.ocr.client;
 
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
-import com.edu.exam.ocr.client.dto.AiServiceConfigResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogOptionResponse;
+import com.edu.exam.ocr.client.dto.AiCatalogServiceResponse;
+import com.edu.exam.ocr.client.dto.AiServiceJobLogResponse;
 import com.edu.exam.ocr.client.dto.AiServiceJobResponse;
 import com.edu.exam.ocr.client.dto.AiServiceRunRequest;
 import java.util.List;
@@ -18,13 +20,14 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * HTTP Client giao tiếp với {@code ai-service} (gửi job OCR async/sync, đồng bộ job, lấy cấu hình và tải ảnh cắt).
+ * HTTP Client giao tiếp với {@code ai-service} theo hợp đồng Client API Key
+ * (đọc Client Service Catalog, gửi job OCR async/sync, đồng bộ job, đọc logs và tải ảnh cắt).
  */
 @Slf4j
 @Component
 public class AiServiceClient {
 
-    private static final ParameterizedTypeReference<List<AiServiceConfigResponse>> CONFIG_LIST_TYPE =
+    private static final ParameterizedTypeReference<List<AiServiceJobLogResponse>> JOB_LOG_LIST_TYPE =
             new ParameterizedTypeReference<>() {
             };
 
@@ -42,21 +45,29 @@ public class AiServiceClient {
         this.restClient = restClient;
     }
 
-    public List<AiServiceConfigResponse> listOcrConfigs(boolean activeOnly) {
+    public Optional<AiCatalogServiceResponse> getOcrCatalog() {
         try {
-            List<AiServiceConfigResponse> result = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/api/v1/services/ocr/configs")
-                            .queryParam("active_only", activeOnly)
-                            .build())
+            AiCatalogServiceResponse result = restClient.get()
+                    .uri("/api/v1/catalog/services/ocr")
                     .retrieve()
-                    .body(CONFIG_LIST_TYPE);
-            return result != null ? result : List.of();
+                    .body(AiCatalogServiceResponse.class);
+            return Optional.ofNullable(result);
         } catch (RestClientResponseException ex) {
-            throw mapResponseException("Failed to fetch OCR configs from AI service", ex);
+            if (ex.getStatusCode().value() == 404) {
+                log.info("AI service OCR catalog returned 404 (no public OCR options configured yet)");
+                return Optional.empty();
+            }
+            throw mapResponseException("Failed to fetch OCR catalog from AI service", ex);
         } catch (RestClientException ex) {
-            throw mapConnectivityException("Unable to reach AI service to fetch OCR configs", ex);
+            throw mapConnectivityException("Unable to reach AI service to fetch OCR catalog", ex);
         }
+    }
+
+    public List<AiCatalogOptionResponse> listOcrCatalogOptions() {
+        return getOcrCatalog()
+                .map(AiCatalogServiceResponse::options)
+                .filter(opts -> opts != null && !opts.isEmpty())
+                .orElse(List.of());
     }
 
     public AiServiceJobResponse enqueueOcrJob(AiServiceRunRequest request) {
@@ -111,6 +122,26 @@ public class AiServiceClient {
             throw mapResponseException("Failed to fetch job '" + aiJobId + "' from AI service", ex);
         } catch (RestClientException ex) {
             throw mapConnectivityException("Unable to reach AI service to sync job '" + aiJobId + "'", ex);
+        }
+    }
+
+    public List<AiServiceJobLogResponse> listJobLogs(UUID aiJobId, Integer limit) {
+        try {
+            List<AiServiceJobLogResponse> logs = restClient.get()
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder.path("/api/v1/jobs/{jobId}/logs");
+                        if (limit != null && limit > 0) {
+                            builder.queryParam("limit", Math.min(limit, 500));
+                        }
+                        return builder.build(aiJobId);
+                    })
+                    .retrieve()
+                    .body(JOB_LOG_LIST_TYPE);
+            return logs != null ? logs : List.of();
+        } catch (RestClientResponseException ex) {
+            throw mapResponseException("Failed to fetch logs for job '" + aiJobId + "' from AI service", ex);
+        } catch (RestClientException ex) {
+            throw mapConnectivityException("Unable to reach AI service to fetch logs for job '" + aiJobId + "'", ex);
         }
     }
 
@@ -169,15 +200,19 @@ public class AiServiceClient {
     }
 
     private AppException mapResponseException(String prefix, RestClientResponseException ex) {
+        int statusCode = ex.getStatusCode().value();
         String body = ex.getResponseBodyAsString();
         String snippet = body.length() > 300 ? body.substring(0, 300) : body;
-        log.error("{} (HTTP {}): {}", prefix, ex.getStatusCode().value(), snippet);
-        return new AppException(
-                ErrorCode.AI_SERVICE_ERROR,
-                prefix + " (HTTP " + ex.getStatusCode().value() + ")"
-                        + (snippet.isBlank() ? "" : ": " + snippet),
-                ex
-        );
+        String message = prefix + " (HTTP " + statusCode + ")" + (snippet.isBlank() ? "" : ": " + snippet);
+        log.error("{}", message);
+
+        return switch (statusCode) {
+            case 400, 422 -> new AiServiceNonRetryableException(ErrorCode.INVALID_REQUEST, message, ex);
+            case 403 -> new AiServiceNonRetryableException(ErrorCode.FORBIDDEN, message, ex);
+            case 404 -> new AiServiceNonRetryableException(ErrorCode.RESOURCE_NOT_FOUND, message, ex);
+            case 401 -> new AiServiceNonRetryableException(ErrorCode.AI_SERVICE_ERROR, message, ex);
+            default -> new AppException(ErrorCode.AI_SERVICE_ERROR, message, ex);
+        };
     }
 
     private AppException mapConnectivityException(String message, RestClientException ex) {

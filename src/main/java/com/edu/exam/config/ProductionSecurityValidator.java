@@ -18,6 +18,7 @@ public class ProductionSecurityValidator {
 
     static final String DEFAULT_JWT_SECRET = "exam-dev-super-secret-key-change-in-production-min-32-bytes";
     static final String DEFAULT_AI_API_KEY = "change-me-admin-key";
+    static final String DEFAULT_AI_CLIENT_API_KEY = "change-me-client-key";
     static final String DEFAULT_AI_WEBHOOK_SECRET = "exam-ocr-webhook-secret-change-in-production";
     static final String DEFAULT_S3_SECRET_KEY = "minioadmin123";
     static final String DEFAULT_ADMIN_PASSWORD = "admin";
@@ -50,7 +51,10 @@ public class ProductionSecurityValidator {
         }
 
         String aiApiKey = aiServiceProperties.getApiKey();
-        if (aiApiKey == null || aiApiKey.isBlank() || DEFAULT_AI_API_KEY.equals(aiApiKey)) {
+        if (aiApiKey == null
+                || aiApiKey.isBlank()
+                || DEFAULT_AI_API_KEY.equals(aiApiKey)
+                || DEFAULT_AI_CLIENT_API_KEY.equals(aiApiKey)) {
             violations.add("app.ai-service.api-key must be overridden with a non-default secret");
         }
 

@@ -18,7 +18,7 @@ public enum FileCategory {
             Set.of("pdf", "png", "jpg", "jpeg", "webp")
     ),
     OCR_IMAGE(
-            "ocr-images",
+            "exam-ocr-images",
             20L * 1024 * 1024,
             Set.of("image/png", "image/jpeg", "image/webp"),
             Set.of("png", "jpg", "jpeg", "webp")
