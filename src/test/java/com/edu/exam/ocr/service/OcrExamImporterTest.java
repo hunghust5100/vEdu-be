@@ -22,8 +22,8 @@ import com.edu.exam.storage.service.FileStorageService;
 import com.edu.exam.user.entity.User;
 import com.edu.exam.user.entity.UserRole;
 import com.edu.exam.user.entity.UserStatus;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -70,11 +70,12 @@ class OcrExamImporterTest {
     @Test
     @SuppressWarnings("unchecked")
     void importExam_parsesRealExamExampleJsonAndPersistsCroppedImagesToMinio() throws Exception {
-        Path examplePath = Path.of("../App/schema/exam.example.json").toAbsolutePath().normalize();
-        assertThat(Files.exists(examplePath)).isTrue();
-
-        JsonMapper mapper = JsonMapper.builder().build();
-        Map<String, Object> examJson = mapper.readValue(Files.readString(examplePath), Map.class);
+        Map<String, Object> examJson;
+        try (InputStream is = getClass().getResourceAsStream("/fixtures/exam.example.json")) {
+            assertThat(is).as("Classpath fixture /fixtures/exam.example.json").isNotNull();
+            JsonMapper mapper = JsonMapper.builder().build();
+            examJson = mapper.readValue(new String(is.readAllBytes(), StandardCharsets.UTF_8), Map.class);
+        }
 
         UUID aiJobId = UUID.randomUUID();
         UUID sourceFileId = UUID.randomUUID();

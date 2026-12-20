@@ -1,0 +1,453 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "ĐỀ THI THỬ TỐT NGHIỆP THPT 2025",
+    "subject": "Toán",
+    "grade": "12",
+    "examType": "Thi thử",
+    "examCode": "101",
+    "schoolYear": "2024-2025",
+    "organization": "Sở GD&ĐT Ví dụ",
+    "language": "vi",
+    "durationMinutes": 90,
+    "totalPoints": 10,
+    "totalQuestions": 7,
+    "instructions": [
+      {
+        "type": "text",
+        "text": "Thí sinh làm bài trên phiếu trả lời. **Không** sử dụng tài liệu."
+      }
+    ],
+    "sourcePages": 4,
+    "hasAnswers": true,
+    "hasSolutions": true
+  },
+  "sections": [
+    {
+      "id": "s1",
+      "label": "PHẦN I",
+      "title": "Câu trắc nghiệm nhiều phương án lựa chọn",
+      "introduction": [
+        {
+          "type": "text",
+          "text": "Thí sinh trả lời từ câu 1 đến câu 3. Mỗi câu chỉ chọn một phương án."
+        }
+      ],
+      "points": 0.75,
+      "source": {
+        "pages": [
+          1,
+          2
+        ]
+      },
+      "items": [
+        {
+          "id": "q1",
+          "number": "1",
+          "type": "single_choice",
+          "points": 0.25,
+          "content": [
+            {
+              "type": "text",
+              "text": "Tập nghiệm của phương trình"
+            },
+            {
+              "type": "math",
+              "latex": "x^2-3x+2=0"
+            },
+            {
+              "type": "text",
+              "text": "là:"
+            }
+          ],
+          "options": [
+            {
+              "key": "A",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$\\{1;2\\}$"
+                }
+              ]
+            },
+            {
+              "key": "B",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$\\{-1;-2\\}$"
+                }
+              ]
+            },
+            {
+              "key": "C",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$\\{1;-2\\}$"
+                }
+              ]
+            },
+            {
+              "key": "D",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$\\{-1;2\\}$"
+                }
+              ]
+            }
+          ],
+          "answer": {
+            "key": "A"
+          },
+          "solution": [
+            {
+              "type": "text",
+              "text": "Ta có $(x-1)(x-2)=0$ nên $x=1$ hoặc $x=2$."
+            }
+          ],
+          "source": {
+            "pages": [
+              1
+            ]
+          }
+        },
+        {
+          "type": "group",
+          "id": "g1",
+          "label": "Câu 2–3",
+          "title": "Đồ thị dùng cho câu 2",
+          "introduction": [
+            {
+              "type": "text",
+              "text": "Cho hàm số $y=f(x)$ có đồ thị như hình vẽ."
+            },
+            {
+              "type": "image",
+              "src": "images/p1_fig1.png",
+              "alt": "Đồ thị hàm bậc ba",
+              "caption": "Hình 1",
+              "kind": "graph",
+              "source": {
+                "pages": [
+                  1
+                ],
+                "bbox": [
+                  0.1,
+                  0.4,
+                  0.5,
+                  0.7
+                ]
+              }
+            }
+          ],
+          "points": 0.5,
+          "questions": [
+            {
+              "id": "q2",
+              "number": "2",
+              "type": "multiple_choice",
+              "points": 0.25,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chọn **các** khẳng định đúng về hàm số trên."
+                }
+              ],
+              "options": [
+                {
+                  "key": "A",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Hàm số đồng biến trên $(0;2)$"
+                    }
+                  ]
+                },
+                {
+                  "key": "B",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Hàm số có hai điểm cực trị"
+                    }
+                  ]
+                },
+                {
+                  "key": "C",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Hàm số nghịch biến trên $(-\\infty;0)$"
+                    }
+                  ]
+                }
+              ],
+              "answer": {
+                "keys": [
+                  "B",
+                  "C"
+                ]
+              },
+              "flags": {
+                "needsReview": true,
+                "warnings": [
+                  "Hình đồ thị bị mờ"
+                ],
+                "confidence": 0.72
+              }
+            },
+            {
+              "id": "q3",
+              "number": "3",
+              "type": "single_choice",
+              "points": 0.25,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Giá trị cực đại của hàm số là:"
+                }
+              ],
+              "options": [
+                {
+                  "key": "A",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "$0$"
+                    }
+                  ]
+                },
+                {
+                  "key": "B",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "$2$"
+                    }
+                  ]
+                },
+                {
+                  "key": "C",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "$-2$"
+                    }
+                  ]
+                },
+                {
+                  "key": "D",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "$4$"
+                    }
+                  ]
+                }
+              ],
+              "answer": {
+                "key": "B"
+              }
+            }
+          ],
+          "source": {
+            "pages": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "label": "PHẦN II",
+      "title": "Câu trắc nghiệm đúng sai",
+      "introduction": [
+        {
+          "type": "text",
+          "text": "Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai."
+        }
+      ],
+      "items": [
+        {
+          "id": "q4",
+          "number": "4",
+          "type": "true_false",
+          "points": 1,
+          "content": [
+            {
+              "type": "text",
+              "text": "Cho hàm số $f(x)=x^3-3x$."
+            }
+          ],
+          "statements": [
+            {
+              "key": "a",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$f'(x)=3x^2-3$"
+                }
+              ]
+            },
+            {
+              "key": "b",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Hàm số đạt cực đại tại $x=1$"
+                }
+              ]
+            },
+            {
+              "key": "c",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "$f(0)=0$"
+                }
+              ]
+            },
+            {
+              "key": "d",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Hàm số đồng biến trên $\\mathbb{R}$"
+                }
+              ]
+            }
+          ],
+          "answer": {
+            "values": {
+              "a": true,
+              "b": false,
+              "c": true,
+              "d": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "label": "PHẦN III",
+      "title": "Câu trả lời ngắn",
+      "items": [
+        {
+          "id": "q5",
+          "number": "5",
+          "type": "short_answer",
+          "points": 0.5,
+          "content": [
+            {
+              "type": "text",
+              "text": "Tính $\\int_0^1 x\\,dx$."
+            }
+          ],
+          "answer": {
+            "value": 0.5,
+            "acceptable": [
+              "1/2",
+              "0,5"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "label": "PHẦN IV",
+      "title": "Tự luận",
+      "items": [
+        {
+          "id": "q6",
+          "number": "6",
+          "type": "essay",
+          "points": 2,
+          "content": [
+            {
+              "type": "text",
+              "text": "Cho hàm số $y=x^2-2x$."
+            }
+          ],
+          "parts": [
+            {
+              "label": "a",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Khảo sát và vẽ đồ thị hàm số."
+                }
+              ],
+              "points": 1
+            },
+            {
+              "label": "b",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Tìm $m$ để đường thẳng $y=m$ cắt đồ thị tại hai điểm phân biệt."
+                }
+              ],
+              "points": 1,
+              "answer": [
+                {
+                  "type": "text",
+                  "text": "$m>-1$"
+                }
+              ]
+            }
+          ],
+          "rubric": [
+            {
+              "criterion": [
+                {
+                  "type": "text",
+                  "text": "Lập bảng biến thiên đúng"
+                }
+              ],
+              "points": 0.5
+            },
+            {
+              "criterion": [
+                {
+                  "type": "text",
+                  "text": "Vẽ đồ thị đúng"
+                }
+              ],
+              "points": 0.5
+            }
+          ]
+        },
+        {
+          "id": "q7",
+          "number": "7",
+          "type": "essay",
+          "points": 1,
+          "content": [
+            {
+              "type": "audio",
+              "src": null,
+              "label": "Track 3",
+              "transcript": null
+            },
+            {
+              "type": "text",
+              "text": "Nghe và tóm tắt nội dung chính."
+            }
+          ],
+          "answer": null
+        }
+      ]
+    }
+  ],
+  "closing": [
+    {
+      "type": "text",
+      "text": "--- HẾT ---\nGiám thị không giải thích gì thêm."
+    }
+  ]
+}
