@@ -16,7 +16,11 @@ import com.edu.exam.course.dto.CourseSummaryResponse;
 import com.edu.exam.course.dto.CreateCourseRequest;
 import com.edu.exam.course.dto.LessonDetailResponse;
 import com.edu.exam.course.dto.LessonExamBriefResponse;
+import com.edu.exam.course.dto.LessonExamSessionBriefResponse;
 import com.edu.exam.course.dto.LessonItemResponse;
+import com.edu.exam.examsession.entity.ExamSession;
+import com.edu.exam.examsession.service.ExamSessionAccessProvider;
+import com.edu.exam.examsession.service.ExamSessionAccessProvider.ExamSessionBrief;
 import com.edu.exam.course.dto.ReorderIdsRequest;
 import com.edu.exam.course.dto.SaveChapterRequest;
 import com.edu.exam.course.dto.SaveLessonItemRequest;
@@ -97,6 +101,7 @@ public class CourseServiceImpl implements CourseService {
     private final FileStorageService fileStorageService;
     private final ExamRepository examRepository;
     private final NumericIdGenerator numericIdGenerator;
+    private final ExamSessionAccessProvider examSessionAccessProvider;
 
     @Override
     @Transactional
@@ -671,7 +676,7 @@ public class CourseServiceImpl implements CourseService {
                 .contentBlocks(validated.contentBlocks())
                 .fileId(validated.fileId())
                 .examId(validated.examId())
-                .examSessionId(null)
+                .examSessionId(validated.examSessionId())
                 .practiceConfig(validated.practiceConfig())
                 .required(request.required() == null || request.required())
                 .build();
@@ -702,7 +707,7 @@ public class CourseServiceImpl implements CourseService {
         item.setContentBlocks(validated.contentBlocks());
         item.setFileId(validated.fileId());
         item.setExamId(validated.examId());
-        item.setExamSessionId(null);
+        item.setExamSessionId(validated.examSessionId());
         item.setPracticeConfig(validated.practiceConfig());
         if (request.required() != null) {
             item.setRequired(request.required());
@@ -758,12 +763,6 @@ public class CourseServiceImpl implements CourseService {
             UserPrincipal actor
     ) {
         LessonItemType type = request.itemType();
-        if (type == LessonItemType.EXAM_SESSION) {
-            throw new AppException(
-                    ErrorCode.LESSON_ITEM_INVALID,
-                    "EXAM_SESSION item type will be enabled in Phase 2"
-            );
-        }
 
         // Thu thập fileId đang có trong item cũ để tránh chặn CO_TEACHER khi giữ nguyên media PRIVATE của OWNER
         Set<UUID> existingBlockFileIds = new LinkedHashSet<>();
@@ -772,6 +771,7 @@ public class CourseServiceImpl implements CourseService {
         }
         UUID existingFileId = existing != null ? existing.getFileId() : null;
         UUID existingExamId = existing != null ? existing.getExamId() : null;
+        UUID existingSessionId = existing != null ? existing.getExamSessionId() : null;
 
         Map<UUID, String> blockMediaCollector = new LinkedHashMap<>();
         List<ContentBlock> normalizedBlocks = null;
@@ -796,6 +796,7 @@ public class CourseServiceImpl implements CourseService {
 
         UUID fileId = null;
         UUID examId = null;
+        UUID examSessionId = null;
         PracticeItemConfig practiceConfig = null;
 
         switch (type) {
@@ -865,13 +866,33 @@ public class CourseServiceImpl implements CourseService {
                 examId = request.examId();
                 practiceConfig = request.practiceConfig();
             }
-            case EXAM_SESSION -> throw new AppException(
-                    ErrorCode.LESSON_ITEM_INVALID,
-                    "EXAM_SESSION item type will be enabled in Phase 2"
-            );
+            case EXAM_SESSION -> {
+                if (request.examSessionId() == null) {
+                    throw new AppException(
+                            ErrorCode.LESSON_ITEM_INVALID,
+                            "EXAM_SESSION item requires examSessionId"
+                    );
+                }
+                if (request.fileId() != null || request.examId() != null) {
+                    throw new AppException(
+                            ErrorCode.LESSON_ITEM_INVALID,
+                            "EXAM_SESSION item must not specify fileId or examId"
+                    );
+                }
+                if (!Objects.equals(request.examSessionId(), existingSessionId)) {
+                    ExamSession session = examSessionAccessProvider.requireNonDeletedSession(request.examSessionId());
+                    if (!examSessionAccessProvider.isManager(session, actor)) {
+                        throw new AppException(
+                                ErrorCode.FORBIDDEN,
+                                "You do not have permission to attach this exam session"
+                        );
+                    }
+                }
+                examSessionId = request.examSessionId();
+            }
         }
 
-        return new ValidatedLessonItem(type, normalizedBlocks, fileId, examId, practiceConfig);
+        return new ValidatedLessonItem(type, normalizedBlocks, fileId, examId, examSessionId, practiceConfig);
     }
 
     private void validateAccessiblePublishedExam(UUID examId, UserPrincipal actor) {
@@ -1052,6 +1073,7 @@ public class CourseServiceImpl implements CourseService {
 
         Set<UUID> fileIds = new LinkedHashSet<>();
         Set<UUID> examIds = new LinkedHashSet<>();
+        Set<UUID> sessionIds = new LinkedHashSet<>();
         for (LessonItem item : items) {
             if (item.getFileId() != null) {
                 fileIds.add(item.getFileId());
@@ -1061,6 +1083,9 @@ public class CourseServiceImpl implements CourseService {
             }
             if (item.getExamId() != null) {
                 examIds.add(item.getExamId());
+            }
+            if (item.getExamSessionId() != null) {
+                sessionIds.add(item.getExamSessionId());
             }
         }
 
@@ -1084,11 +1109,21 @@ public class CourseServiceImpl implements CourseService {
                                         e.getStatus()
                                 )
                         ));
+        Map<UUID, ExamSessionBrief> sessionBriefs = sessionIds.isEmpty()
+                ? Map.of()
+                : examSessionAccessProvider.findBriefsByIds(sessionIds);
 
         List<LessonItemResponse> responses = new ArrayList<>(items.size());
         for (LessonItem item : items) {
             List<ContentBlock> enrichedBlocks = item.getContentBlocks() != null
                     ? contentBlockService.enrichMediaUrls(item.getContentBlocks(), resolvedUrls)
+                    : null;
+            ExamSessionBrief sb = item.getExamSessionId() != null ? sessionBriefs.get(item.getExamSessionId()) : null;
+            LessonExamSessionBriefResponse sessionBriefResp = sb != null
+                    ? new LessonExamSessionBriefResponse(
+                            sb.id(), sb.numericId(), sb.examId(), sb.title(),
+                            sb.openAt(), sb.closeAt(), sb.durationMinutes(), sb.maxAttempts(), sb.status()
+                    )
                     : null;
             responses.add(new LessonItemResponse(
                     item.getId(),
@@ -1102,6 +1137,7 @@ public class CourseServiceImpl implements CourseService {
                     item.getExamId(),
                     item.getExamId() != null ? examBriefs.get(item.getExamId()) : null,
                     item.getExamSessionId(),
+                    sessionBriefResp,
                     item.getPracticeConfig(),
                     item.isRequired(),
                     completedIds.contains(item.getId()),
@@ -1241,6 +1277,7 @@ public class CourseServiceImpl implements CourseService {
             List<ContentBlock> contentBlocks,
             UUID fileId,
             UUID examId,
+            UUID examSessionId,
             PracticeItemConfig practiceConfig
     ) {
     }

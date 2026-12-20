@@ -264,7 +264,52 @@ public enum ErrorCode {
     LESSON_NOT_FOUND(HttpStatus.NOT_FOUND, "LESSON_NOT_FOUND", "Lesson not found"),
     LESSON_LOCKED(HttpStatus.FORBIDDEN, "LESSON_LOCKED", "Lesson is currently locked"),
     LESSON_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "LESSON_ITEM_NOT_FOUND", "Lesson item not found"),
-    LESSON_ITEM_INVALID(HttpStatus.BAD_REQUEST, "LESSON_ITEM_INVALID", "Invalid lesson item configuration");
+    LESSON_ITEM_INVALID(HttpStatus.BAD_REQUEST, "LESSON_ITEM_INVALID", "Invalid lesson item configuration"),
+
+    EXAM_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "EXAM_SESSION_NOT_FOUND", "Exam session not found"),
+    EXAM_SESSION_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "EXAM_SESSION_INVALID_STATE",
+            "Exam session is not in a valid state for this operation"
+    ),
+    EXAM_SESSION_IN_USE(HttpStatus.CONFLICT, "EXAM_SESSION_IN_USE", "Exam session is currently in use"),
+    EXAM_SESSION_NOT_OPEN(HttpStatus.FORBIDDEN, "EXAM_SESSION_NOT_OPEN", "Exam session is not open yet"),
+    EXAM_SESSION_CLOSED(HttpStatus.FORBIDDEN, "EXAM_SESSION_CLOSED", "Exam session is closed"),
+    EXAM_SESSION_PASSWORD_INVALID(
+            HttpStatus.FORBIDDEN,
+            "EXAM_SESSION_PASSWORD_INVALID",
+            "Invalid exam session access password"
+    ),
+    EXAM_SESSION_MAX_ATTEMPTS_REACHED(
+            HttpStatus.CONFLICT,
+            "EXAM_SESSION_MAX_ATTEMPTS_REACHED",
+            "Maximum number of attempts reached for this exam session"
+    ),
+
+    ATTEMPT_NOT_FOUND(HttpStatus.NOT_FOUND, "ATTEMPT_NOT_FOUND", "Exam attempt not found"),
+    ATTEMPT_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "ATTEMPT_INVALID_STATE",
+            "Exam attempt is not in a valid state for this operation"
+    ),
+    ATTEMPT_EXPIRED(HttpStatus.CONFLICT, "ATTEMPT_EXPIRED", "Exam attempt time limit has expired"),
+    ATTEMPT_ANSWER_NOT_FOUND(HttpStatus.NOT_FOUND, "ATTEMPT_ANSWER_NOT_FOUND", "Attempt answer not found"),
+    ATTEMPT_CHECK_NOT_ALLOWED(
+            HttpStatus.FORBIDDEN,
+            "ATTEMPT_CHECK_NOT_ALLOWED",
+            "Instant answer checking is not allowed for this attempt"
+    ),
+
+    GRADING_RESULT_HIDDEN(
+            HttpStatus.FORBIDDEN,
+            "GRADING_RESULT_HIDDEN",
+            "Results for this exam session are not currently visible"
+    ),
+    GRADING_INVALID_SCORE(
+            HttpStatus.BAD_REQUEST,
+            "GRADING_INVALID_SCORE",
+            "Awarded score must be within allowed bounds"
+    );
 
     private final HttpStatus httpStatus;
     private final String code;

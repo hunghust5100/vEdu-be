@@ -165,6 +165,7 @@ class FileValidationServiceTest {
                 .isEqualTo(ErrorCode.FILE_CATEGORY_NOT_ALLOWED);
 
         validationService.validateRoleCategoryAccess(teacher, FileCategory.LESSON_MATERIAL);
+        validationService.validateRoleCategoryAccess(student, FileCategory.SUBMISSION_ATTACHMENT);
         assertThatThrownBy(() -> validationService.validateRoleCategoryAccess(student, FileCategory.LESSON_MATERIAL))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")

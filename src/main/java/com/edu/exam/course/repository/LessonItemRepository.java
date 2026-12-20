@@ -28,4 +28,16 @@ public interface LessonItemRepository extends JpaRepository<LessonItem, UUID> {
               AND c.status <> com.edu.exam.course.entity.CourseStatus.DELETED
             """)
     boolean existsActiveReferenceToExam(@Param("examId") UUID examId);
+
+    @Query("""
+            SELECT COUNT(li) > 0
+            FROM LessonItem li, Lesson l, Course c
+            WHERE li.lessonId = l.id
+              AND l.courseId = c.id
+              AND li.examSessionId = :examSessionId
+              AND li.deletedAt IS NULL
+              AND l.status <> com.edu.exam.course.entity.LessonStatus.DELETED
+              AND c.status <> com.edu.exam.course.entity.CourseStatus.DELETED
+            """)
+    boolean existsActiveReferenceToExamSession(@Param("examSessionId") UUID examSessionId);
 }

@@ -89,6 +89,12 @@ public enum FileCategory {
                     "image/webp"
             ),
             Set.of("pdf", "docx", "pptx", "xlsx", "png", "jpg", "jpeg", "webp")
+    ),
+    SUBMISSION_ATTACHMENT(
+            "submission-attachments",
+            20L * 1024 * 1024,
+            Set.of("image/png", "image/jpeg", "image/webp", "application/pdf"),
+            Set.of("png", "jpg", "jpeg", "webp", "pdf")
     );
 
     private final String keyPrefix;

@@ -62,10 +62,11 @@ public class FileValidationService {
         if (actor != null
                 && actor.getRole() == UserRole.STUDENT
                 && category != FileCategory.USER_AVATAR
-                && category != FileCategory.COMMENT_ATTACHMENT) {
+                && category != FileCategory.COMMENT_ATTACHMENT
+                && category != FileCategory.SUBMISSION_ATTACHMENT) {
             throw new AppException(
                     ErrorCode.FILE_CATEGORY_NOT_ALLOWED,
-                    "Students are only allowed to upload USER_AVATAR or COMMENT_ATTACHMENT files"
+                    "Students are only allowed to upload USER_AVATAR, COMMENT_ATTACHMENT, or SUBMISSION_ATTACHMENT files"
             );
         }
     }

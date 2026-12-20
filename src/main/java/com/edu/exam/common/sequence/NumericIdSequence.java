@@ -16,7 +16,9 @@ public enum NumericIdSequence {
     QUESTION_GROUP("seq_question_group_numeric_id"),
     QUESTION("seq_question_numeric_id"),
     CLASSROOM("seq_classroom_numeric_id"),
-    COURSE("seq_course_numeric_id");
+    COURSE("seq_course_numeric_id"),
+    EXAM_SESSION("seq_exam_session_numeric_id"),
+    EXAM_ATTEMPT("seq_exam_attempt_numeric_id");
 
     private final String sequenceName;
 }

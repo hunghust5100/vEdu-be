@@ -39,6 +39,9 @@ import com.edu.exam.course.service.LessonProgressService;
 import com.edu.exam.exam.entity.Exam;
 import com.edu.exam.exam.entity.ExamStatus;
 import com.edu.exam.exam.repository.ExamRepository;
+import com.edu.exam.examsession.entity.ExamSession;
+import com.edu.exam.examsession.entity.ExamSessionStatus;
+import com.edu.exam.examsession.service.ExamSessionAccessProvider;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
 import com.edu.exam.security.UserPrincipal;
@@ -71,6 +74,7 @@ class CourseServiceImplTest {
     @Mock private FileStorageService fileStorageService;
     @Mock private ExamRepository examRepository;
     @Mock private NumericIdGenerator numericIdGenerator;
+    @Mock private ExamSessionAccessProvider examSessionAccessProvider;
 
     private CourseServiceImpl service;
 
@@ -87,26 +91,51 @@ class CourseServiceImplTest {
                 contentBlockService,
                 fileStorageService,
                 examRepository,
-                numericIdGenerator
+                numericIdGenerator,
+                examSessionAccessProvider
         );
     }
 
     @Test
-    void addLessonItem_rejectsExamSessionInPhase1() {
+    void addLessonItem_allowsExamSessionWhenManagerAndResolvesBrief() {
         UUID classroomId = UUID.randomUUID();
         UUID courseId = UUID.randomUUID();
         UUID lessonId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID examId = UUID.randomUUID();
         UserPrincipal teacher = principal(UserRole.TEACHER, "gv");
         mockCourseAndLessonForManage(classroomId, courseId, lessonId, teacher);
 
-        assertThatThrownBy(() -> service.addLessonItem(
+        ExamSession session = ExamSession.builder()
+                .numericId(5L).examId(examId).title("Kiểm tra 15p")
+                .durationMinutes(15).maxAttempts(1).status(ExamSessionStatus.PUBLISHED)
+                .ownerId(teacher.getId()).build();
+        session.setId(sessionId);
+
+        when(examSessionAccessProvider.requireNonDeletedSession(sessionId)).thenReturn(session);
+        when(examSessionAccessProvider.isManager(session, teacher)).thenReturn(true);
+        when(examSessionAccessProvider.findBriefsByIds(any())).thenReturn(Map.of(
+                sessionId, new ExamSessionAccessProvider.ExamSessionBrief(
+                        sessionId, 5L, examId, "Kiểm tra 15p", classroomId, null, null, 15, 1, ExamSessionStatus.PUBLISHED
+                )
+        ));
+        when(lessonItemRepository.findByLessonIdAndDeletedAtIsNullOrderByOrderIndexAscCreatedAtAsc(lessonId))
+                .thenReturn(List.of());
+        when(lessonItemRepository.save(any())).thenAnswer(inv -> {
+            LessonItem li = inv.getArgument(0);
+            li.setId(UUID.randomUUID());
+            return li;
+        });
+
+        var resp = service.addLessonItem(
                 lessonId,
-                new SaveLessonItemRequest(LessonItemType.EXAM_SESSION, "Kiểm tra 15p", null, null, null, UUID.randomUUID(), null, true),
+                new SaveLessonItemRequest(LessonItemType.EXAM_SESSION, "Kiểm tra 15p", null, null, null, sessionId, null, true),
                 teacher
-        ))
-                .isInstanceOf(AppException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.LESSON_ITEM_INVALID);
+        );
+
+        assertThat(resp.examSessionId()).isEqualTo(sessionId);
+        assertThat(resp.examSessionBrief()).isNotNull();
+        assertThat(resp.examSessionBrief().title()).isEqualTo("Kiểm tra 15p");
     }
 
     @Test

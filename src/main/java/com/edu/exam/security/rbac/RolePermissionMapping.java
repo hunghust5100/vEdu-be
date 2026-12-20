@@ -52,7 +52,18 @@ public final class RolePermissionMapping {
                         Permission.COURSE_READ,
                         Permission.COURSE_CREATE,
                         Permission.COURSE_UPDATE,
-                        Permission.COURSE_DELETE
+                        Permission.COURSE_DELETE,
+                        Permission.EXAM_SESSION_READ,
+                        Permission.EXAM_SESSION_CREATE,
+                        Permission.EXAM_SESSION_UPDATE,
+                        Permission.EXAM_SESSION_DELETE,
+                        Permission.EXAM_SESSION_MANAGE,
+                        Permission.ATTEMPT_TAKE,
+                        Permission.ATTEMPT_READ_OWN,
+                        Permission.ATTEMPT_READ_ALL,
+                        Permission.GRADING_GRADE,
+                        Permission.GRADING_PUBLISH,
+                        Permission.ANALYTICS_READ
                 ))
         );
         map.put(
@@ -66,7 +77,10 @@ public final class RolePermissionMapping {
                         Permission.FILE_READ,
                         Permission.FILE_DELETE,
                         Permission.CLASSROOM_READ,
-                        Permission.COURSE_READ
+                        Permission.COURSE_READ,
+                        Permission.EXAM_SESSION_READ,
+                        Permission.ATTEMPT_TAKE,
+                        Permission.ATTEMPT_READ_OWN
                 ))
         );
         return Collections.unmodifiableMap(map);

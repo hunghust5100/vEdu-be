@@ -19,6 +19,7 @@ public record LessonItemResponse(
         UUID examId,
         LessonExamBriefResponse examBrief,
         UUID examSessionId,
+        LessonExamSessionBriefResponse examSessionBrief,
         PracticeItemConfig practiceConfig,
         boolean required,
         boolean completed,
