@@ -10,6 +10,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Cấu hình CORS toàn cục tương thích với cả Spring MVC và Spring Security.
+ * Hỗ trợ cả origin chính xác và wildcard pattern (ví dụ {@code https://*.vercel.app}).
  */
 @Configuration
 public class CorsConfig {
@@ -19,8 +20,13 @@ public class CorsConfig {
             @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
             List<String> allowedOrigins
     ) {
+        List<String> patterns = allowedOrigins.stream()
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedOriginPatterns(patterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
