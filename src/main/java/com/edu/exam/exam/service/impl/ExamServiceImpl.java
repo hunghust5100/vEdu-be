@@ -95,6 +95,16 @@ public class ExamServiceImpl implements ExamService {
     @Override
     @Transactional
     public ExamFullResponse createExam(CreateExamRequest request, UserPrincipal actor) {
+        return createExamInternal(request, null, actor);
+    }
+
+    @Override
+    @Transactional
+    public ExamFullResponse createExamFromMatrix(CreateExamRequest request, UUID sourceMatrixId, UserPrincipal actor) {
+        return createExamInternal(request, sourceMatrixId, actor);
+    }
+
+    private ExamFullResponse createExamInternal(CreateExamRequest request, UUID sourceMatrixId, UserPrincipal actor) {
         Map<UUID, String> mediaCollector = new LinkedHashMap<>();
         List<ContentBlock> instructions = request.instructions() == null || request.instructions().isEmpty()
                 ? null
@@ -127,6 +137,7 @@ public class ExamServiceImpl implements ExamService {
                 .closing(closing)
                 .sourceFileId(request.sourceFileId())
                 .sourcePages(request.sourcePages())
+                .sourceMatrixId(sourceMatrixId)
                 .status(ExamStatus.DRAFT)
                 .visibility(request.visibility() != null ? request.visibility() : ContentVisibility.PRIVATE)
                 .ownerId(actor.getId())
@@ -309,6 +320,7 @@ public class ExamServiceImpl implements ExamService {
                 .closing(source.getClosing())
                 .sourceFileId(source.getSourceFileId())
                 .sourcePages(source.getSourcePages())
+                .sourceMatrixId(source.getSourceMatrixId())
                 .hasAnswers(source.isHasAnswers())
                 .hasSolutions(source.isHasSolutions())
                 .status(ExamStatus.DRAFT)
@@ -835,6 +847,7 @@ public class ExamServiceImpl implements ExamService {
                 contentBlockService.enrichMediaUrls(exam.getClosing(), finalUrls),
                 exam.getSourceFileId(),
                 exam.getSourcePages(),
+                exam.getSourceMatrixId(),
                 exam.isHasAnswers(),
                 exam.isHasSolutions(),
                 exam.getStatus(),
@@ -875,6 +888,7 @@ public class ExamServiceImpl implements ExamService {
                 contentBlockService.enrichMediaUrls(exam.getClosing(), graph.resolvedUrls()),
                 exam.getSourceFileId(),
                 exam.getSourcePages(),
+                exam.getSourceMatrixId(),
                 exam.isHasAnswers(),
                 exam.isHasSolutions(),
                 exam.getStatus(),

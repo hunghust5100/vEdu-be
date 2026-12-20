@@ -280,7 +280,7 @@ class OcrJobServiceImplTest {
         when(ocrExamImporter.persistPreparedImport(eq(prepared), eq(teacher)))
                 .thenReturn(new ExamFullResponse(
                         importedExamId, 10L, "Đề Toán", null, null, null, null, null, null, "vi",
-                        null, null, 0, null, null, existing.getSourceFileId(), null, false, false,
+                        null, null, 0, null, null, existing.getSourceFileId(), null, null, false, false,
                         null, null, teacher.getId(), 0L, List.of(), Instant.now(), Instant.now()
                 ));
 

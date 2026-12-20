@@ -89,6 +89,12 @@ public interface FileStorageService {
     void validateAccessibleMediaFiles(Map<UUID, String> expectedMimePrefixByFileId, UserPrincipal actor);
 
     /**
+     * Xác thực toàn bộ {@code fileId} đều tồn tại, {@code ACTIVE} và có {@code visibility = PUBLIC}
+     * (dùng khi lưu mẫu ma trận {@code PUBLIC} để tránh lỗi phân quyền cho giáo viên khác khi generate/clone).
+     */
+    void assertAllPublicMediaFiles(Collection<UUID> fileIds);
+
+    /**
      * Sinh hàng loạt Presigned GET URL (inline) cho danh sách {@code fileId} chỉ trong 1 câu truy vấn DB.
      */
     Map<UUID, String> resolvePresignedUrls(Collection<UUID> fileIds, Duration ttl);

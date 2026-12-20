@@ -86,7 +86,7 @@ class ExamControllerTest {
         UUID examId = UUID.randomUUID();
         when(examService.createExam(any(), any())).thenReturn(new ExamFullResponse(
                 examId, 1L, "Đề kiểm tra Toán 12", "Toán", "12", null, null, null, null, "vi",
-                90, BigDecimal.TEN, 0, null, null, null, null, false, false,
+                90, BigDecimal.TEN, 0, null, null, null, null, null, false, false,
                 ExamStatus.DRAFT, ContentVisibility.PRIVATE, teacher.getId(), 0L,
                 List.of(), Instant.now(), Instant.now()
         ));
@@ -105,7 +105,7 @@ class ExamControllerTest {
         UUID examId = UUID.randomUUID();
         when(examService.getExamByNumericId(eq(7L), eq(true), any())).thenReturn(new ExamDetailResponse(
                 examId, 7L, "Đề số 7", "Toán", "12", null, "101", "2025-2026", null, "vi",
-                90, BigDecimal.TEN, 10, null, null, null, null, true, true,
+                90, BigDecimal.TEN, 10, null, null, null, null, null, true, true,
                 ExamStatus.PUBLISHED, ContentVisibility.PUBLIC, teacher.getId(), 1L,
                 List.of(), Instant.now(), Instant.now()
         ));

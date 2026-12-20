@@ -29,6 +29,7 @@ public record ExamDetailResponse(
         List<ContentBlock> closing,
         UUID sourceFileId,
         Integer sourcePages,
+        UUID sourceMatrixId,
         boolean hasAnswers,
         boolean hasSolutions,
         ExamStatus status,

@@ -99,7 +99,7 @@ class OcrExamImporterTest {
                 .thenReturn(new ExamFullResponse(
                         UUID.randomUUID(), 1L, "ĐỀ THI THỬ TỐT NGHIỆP THPT 2025", "Toán", "12",
                         null, "101", "2024-2025", null, "vi", 90, null, 7,
-                        null, null, sourceFileId, 4, true, true, null, null, teacher.getId(), 0L,
+                        null, null, sourceFileId, 4, null, true, true, null, null, teacher.getId(), 0L,
                         null, Instant.now(), Instant.now()
                 ));
 

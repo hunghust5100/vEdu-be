@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 public enum NumericIdSequence {
 
     EXAM("seq_exam_numeric_id"),
+    EXAM_MATRIX("seq_exam_matrix_numeric_id"),
     QUESTION_GROUP("seq_question_group_numeric_id"),
     QUESTION("seq_question_numeric_id");
 

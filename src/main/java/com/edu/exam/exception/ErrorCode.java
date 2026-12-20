@@ -206,6 +206,18 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST,
             "COMMENT_INVALID_STATE",
             "Comment is not in a valid state for this operation"
+    ),
+
+    EXAM_MATRIX_NOT_FOUND(HttpStatus.NOT_FOUND, "EXAM_MATRIX_NOT_FOUND", "Exam matrix not found"),
+    EXAM_MATRIX_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "EXAM_MATRIX_INVALID",
+            "Invalid exam matrix definition"
+    ),
+    EXAM_MATRIX_INSUFFICIENT_QUESTIONS(
+            HttpStatus.CONFLICT,
+            "EXAM_MATRIX_INSUFFICIENT_QUESTIONS",
+            "Not enough matching questions or question groups to satisfy exam matrix"
     );
 
     private final HttpStatus httpStatus;

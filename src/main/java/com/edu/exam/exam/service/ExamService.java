@@ -27,6 +27,8 @@ public interface ExamService {
 
     ExamFullResponse createExam(CreateExamRequest request, UserPrincipal actor);
 
+    ExamFullResponse createExamFromMatrix(CreateExamRequest request, UUID sourceMatrixId, UserPrincipal actor);
+
     PageResponse<ExamSummaryResponse> searchExams(
             String keyword,
             Long numericId,

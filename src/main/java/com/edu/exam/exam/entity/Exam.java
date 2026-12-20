@@ -38,7 +38,8 @@ import org.hibernate.type.SqlTypes;
                 @Index(name = "idx_exams_owner_id", columnList = "owner_id"),
                 @Index(name = "idx_exams_status", columnList = "status"),
                 @Index(name = "idx_exams_subject_grade", columnList = "subject, grade"),
-                @Index(name = "idx_exams_school_year", columnList = "school_year")
+                @Index(name = "idx_exams_school_year", columnList = "school_year"),
+                @Index(name = "idx_exams_source_matrix_id", columnList = "source_matrix_id")
         }
 )
 public class Exam extends BaseUuidEntity {
@@ -94,6 +95,9 @@ public class Exam extends BaseUuidEntity {
 
     @Column(name = "source_pages")
     private Integer sourcePages;
+
+    @Column(name = "source_matrix_id")
+    private UUID sourceMatrixId;
 
     @Builder.Default
     @Column(name = "has_answers", nullable = false)

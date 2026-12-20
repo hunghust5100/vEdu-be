@@ -497,6 +497,30 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
+    public void assertAllPublicMediaFiles(Collection<UUID> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return;
+        }
+        List<StoredFile> foundFiles = storedFileRepository.findAllById(fileIds);
+        Map<UUID, StoredFile> fileById = foundFiles.stream()
+                .collect(Collectors.toMap(StoredFile::getId, Function.identity()));
+        for (UUID fileId : fileIds) {
+            if (fileId == null) {
+                continue;
+            }
+            StoredFile storedFile = fileById.get(fileId);
+            if (storedFile == null
+                    || storedFile.getStatus() != FileStatus.ACTIVE
+                    || storedFile.getVisibility() != FileVisibility.PUBLIC) {
+                throw new AppException(
+                        ErrorCode.MEDIA_REFERENCE_INVALID,
+                        "Public exam matrix can only reference PUBLIC media files (fileId: " + fileId + ")"
+                );
+            }
+        }
+    }
+
+    @Override
     public Map<UUID, String> resolvePresignedUrls(Collection<UUID> fileIds, Duration ttl) {
         if (fileIds == null || fileIds.isEmpty()) {
             return Map.of();
