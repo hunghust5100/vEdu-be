@@ -1,4 +1,10 @@
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   jpa:
     hibernate:
       ddl-auto: validate
