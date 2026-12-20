@@ -13,6 +13,7 @@ import com.edu.exam.storage.provider.DownloadedObject;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
@@ -87,6 +88,16 @@ public interface FileStorageService {
      * Xác thực hàng loạt các {@code fileId} media (ảnh/audio/video) được nhúng trong nội dung câu hỏi/đề thi.
      */
     void validateAccessibleMediaFiles(Map<UUID, String> expectedMimePrefixByFileId, UserPrincipal actor);
+
+    /**
+     * Xác thực 1 {@code fileId} tồn tại, {@code ACTIVE}, có quyền truy cập và MIME khớp whitelist chính xác hoặc prefix.
+     */
+    void validateAccessibleFileWithMimeWhitelist(
+            UUID fileId,
+            Set<String> allowedExactMimes,
+            Set<String> allowedMimePrefixes,
+            UserPrincipal actor
+    );
 
     /**
      * Xác thực toàn bộ {@code fileId} đều tồn tại, {@code ACTIVE} và có {@code visibility = PUBLIC}

@@ -35,6 +35,8 @@ public class FileValidationService {
             Map.entry("webp", "image/webp"),
             Map.entry("gif", "image/gif"),
             Map.entry("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            Map.entry("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
             Map.entry("json", "application/json"),
             Map.entry("zip", "application/zip"),
             Map.entry("mp3", "audio/mpeg"),
@@ -320,7 +322,9 @@ public class FileValidationService {
                     && (header[2] & 0xFF) == 0xDF
                     && (header[3] & 0xFF) == 0xA3;
             case "application/zip",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ->
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ->
                     length >= 4
                             && header[0] == 0x50
                             && header[1] == 0x4B

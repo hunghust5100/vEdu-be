@@ -497,6 +497,49 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
+    public void validateAccessibleFileWithMimeWhitelist(
+            UUID fileId,
+            java.util.Set<String> allowedExactMimes,
+            java.util.Set<String> allowedMimePrefixes,
+            UserPrincipal actor
+    ) {
+        if (fileId == null) {
+            return;
+        }
+        StoredFile storedFile = storedFileRepository.findById(fileId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.MEDIA_REFERENCE_INVALID,
+                        "Referenced file '" + fileId + "' does not exist or is not active"
+                ));
+        if (storedFile.getStatus() != FileStatus.ACTIVE) {
+            throw new AppException(
+                    ErrorCode.MEDIA_REFERENCE_INVALID,
+                    "Referenced file '" + fileId + "' does not exist or is not active"
+            );
+        }
+        if (actor != null
+                && !hasManageAll(actor)
+                && !storedFile.getOwnerId().equals(actor.getId())
+                && storedFile.getVisibility() != FileVisibility.PUBLIC) {
+            throw new AppException(
+                    ErrorCode.MEDIA_REFERENCE_INVALID,
+                    "You do not have permission to attach file '" + fileId + "'"
+            );
+        }
+
+        String contentType = storedFile.getContentType();
+        boolean exactMatch = allowedExactMimes != null && contentType != null && allowedExactMimes.contains(contentType);
+        boolean prefixMatch = allowedMimePrefixes != null && contentType != null
+                && allowedMimePrefixes.stream().anyMatch(contentType::startsWith);
+        if (!exactMatch && !prefixMatch) {
+            throw new AppException(
+                    ErrorCode.MEDIA_REFERENCE_INVALID,
+                    String.format("File '%s' has unsupported content type '%s'", fileId, contentType)
+            );
+        }
+    }
+
+    @Override
     public void assertAllPublicMediaFiles(Collection<UUID> fileIds) {
         if (fileIds == null || fileIds.isEmpty()) {
             return;

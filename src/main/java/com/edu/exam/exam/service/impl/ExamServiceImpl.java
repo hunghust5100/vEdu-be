@@ -30,6 +30,7 @@ import com.edu.exam.exam.repository.ExamRepository;
 import com.edu.exam.exam.repository.ExamSectionItemRepository;
 import com.edu.exam.exam.repository.ExamSectionRepository;
 import com.edu.exam.exam.repository.ExamSpecification;
+import com.edu.exam.exam.service.ExamDeletionHook;
 import com.edu.exam.exam.service.ExamService;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
@@ -91,6 +92,7 @@ public class ExamServiceImpl implements ExamService {
     private final FileStorageService fileStorageService;
     private final NumericIdGenerator numericIdGenerator;
     private final TopicService topicService;
+    private final List<ExamDeletionHook> examDeletionHooks;
 
     @Override
     @Transactional
@@ -379,9 +381,17 @@ public class ExamServiceImpl implements ExamService {
         Exam exam = findNonDeletedOrThrow(id);
         assertCanModify(exam, actor);
 
+        for (ExamDeletionHook hook : examDeletionHooks) {
+            hook.assertCanDeleteExam(id);
+        }
+
         exam.setStatus(ExamStatus.DELETED);
         exam.setDeletedAt(Instant.now());
         examRepository.save(exam);
+
+        for (ExamDeletionHook hook : examDeletionHooks) {
+            hook.onExamDeleted(id);
+        }
     }
 
     @Override

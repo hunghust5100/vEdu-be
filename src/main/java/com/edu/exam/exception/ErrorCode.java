@@ -146,6 +146,7 @@ public enum ErrorCode {
     ),
     EXAM_INVALID_STATE(HttpStatus.BAD_REQUEST, "EXAM_INVALID_STATE", "Invalid exam state transition"),
     EXAM_INVALID_ITEM(HttpStatus.BAD_REQUEST, "EXAM_INVALID_ITEM", "Invalid exam section item"),
+    EXAM_IN_USE(HttpStatus.CONFLICT, "EXAM_IN_USE", "Exam is currently in use"),
 
     OCR_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "OCR_JOB_NOT_FOUND", "OCR job not found"),
     OCR_JOB_INVALID_STATE(
@@ -218,7 +219,52 @@ public enum ErrorCode {
             HttpStatus.CONFLICT,
             "EXAM_MATRIX_INSUFFICIENT_QUESTIONS",
             "Not enough matching questions or question groups to satisfy exam matrix"
-    );
+    ),
+
+    CLASSROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "CLASSROOM_NOT_FOUND", "Classroom not found"),
+    CLASSROOM_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "CLASSROOM_INVALID_STATE",
+            "Classroom is not in a valid state for this operation"
+    ),
+    CLASSROOM_JOIN_CODE_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "CLASSROOM_JOIN_CODE_INVALID",
+            "Invalid or disabled classroom join code"
+    ),
+    CLASSROOM_FULL(HttpStatus.CONFLICT, "CLASSROOM_FULL", "Classroom has reached maximum student capacity"),
+    CLASSROOM_IN_USE(HttpStatus.CONFLICT, "CLASSROOM_IN_USE", "Classroom is currently in use"),
+    CLASSROOM_MEMBER_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "CLASSROOM_MEMBER_NOT_FOUND",
+            "Classroom member not found"
+    ),
+    CLASSROOM_MEMBER_ALREADY_EXISTS(
+            HttpStatus.CONFLICT,
+            "CLASSROOM_MEMBER_ALREADY_EXISTS",
+            "User is already a member or has a pending request in this classroom"
+    ),
+    CLASSROOM_MEMBER_INVALID(
+            HttpStatus.BAD_REQUEST,
+            "CLASSROOM_MEMBER_INVALID",
+            "Invalid classroom member operation"
+    ),
+
+    COURSE_NOT_FOUND(HttpStatus.NOT_FOUND, "COURSE_NOT_FOUND", "Course not found"),
+    COURSE_INVALID_STATE(
+            HttpStatus.BAD_REQUEST,
+            "COURSE_INVALID_STATE",
+            "Course is not in a valid state for this operation"
+    ),
+    COURSE_CHAPTER_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "COURSE_CHAPTER_NOT_FOUND",
+            "Course chapter not found"
+    ),
+    LESSON_NOT_FOUND(HttpStatus.NOT_FOUND, "LESSON_NOT_FOUND", "Lesson not found"),
+    LESSON_LOCKED(HttpStatus.FORBIDDEN, "LESSON_LOCKED", "Lesson is currently locked"),
+    LESSON_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "LESSON_ITEM_NOT_FOUND", "Lesson item not found"),
+    LESSON_ITEM_INVALID(HttpStatus.BAD_REQUEST, "LESSON_ITEM_INVALID", "Invalid lesson item configuration");
 
     private final HttpStatus httpStatus;
     private final String code;

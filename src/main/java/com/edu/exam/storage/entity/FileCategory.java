@@ -75,6 +75,20 @@ public enum FileCategory {
             10L * 1024 * 1024,
             Set.of("image/png", "image/jpeg", "image/webp"),
             Set.of("png", "jpg", "jpeg", "webp")
+    ),
+    LESSON_MATERIAL(
+            "lesson-materials",
+            100L * 1024 * 1024,
+            Set.of(
+                    "application/pdf",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp"
+            ),
+            Set.of("pdf", "docx", "pptx", "xlsx", "png", "jpg", "jpeg", "webp")
     );
 
     private final String keyPrefix;

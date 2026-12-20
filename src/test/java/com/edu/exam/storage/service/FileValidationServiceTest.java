@@ -163,6 +163,31 @@ class FileValidationServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.FILE_CATEGORY_NOT_ALLOWED);
+
+        validationService.validateRoleCategoryAccess(teacher, FileCategory.LESSON_MATERIAL);
+        assertThatThrownBy(() -> validationService.validateRoleCategoryAccess(student, FileCategory.LESSON_MATERIAL))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.FILE_CATEGORY_NOT_ALLOWED);
+    }
+
+    @Test
+    void validateMetadataAndMagicBytes_acceptsPptxAndXlsxForLessonMaterial() {
+        String pptxMime = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+        String xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+        var pptxInfo = validationService.validateMetadata("slides.pptx", pptxMime, 1024, FileCategory.LESSON_MATERIAL);
+        assertThat(pptxInfo.normalizedContentType()).isEqualTo(pptxMime);
+        var xlsxInfo = validationService.validateMetadata("grades.xlsx", xlsxMime, 1024, FileCategory.LESSON_MATERIAL);
+        assertThat(xlsxInfo.normalizedContentType()).isEqualTo(xlsxMime);
+
+        byte[] zipBytes = new byte[]{0x50, 0x4B, 0x03, 0x04, 0x14, 0x00};
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(zipBytes), pptxMime
+        )).hasSize(64);
+        assertThat(validationService.validateMagicBytesAndComputeSha256(
+                new ByteArrayInputStream(zipBytes), xlsxMime
+        )).hasSize(64);
     }
 
     private UserPrincipal createPrincipal(UserRole role) {
