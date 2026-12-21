@@ -10,11 +10,16 @@ import com.edu.exam.common.constant.AppConstants;
 import com.edu.exam.config.JwtProperties;
 import com.edu.exam.exception.AppException;
 import com.edu.exam.exception.ErrorCode;
+import com.edu.exam.security.UserPrincipal;
 import com.edu.exam.security.token.JwtClaims;
 import com.edu.exam.security.token.JwtService;
 import com.edu.exam.security.token.JwtService.GeneratedToken;
 import com.edu.exam.security.token.LoginAttemptService;
 import com.edu.exam.security.token.TokenStoreService;
+import com.edu.exam.storage.dto.FileResponse;
+import com.edu.exam.storage.entity.FileCategory;
+import com.edu.exam.storage.entity.FileVisibility;
+import com.edu.exam.storage.service.FileStorageService;
 import com.edu.exam.user.dto.ChangePasswordRequest;
 import com.edu.exam.user.dto.CreateUserRequest;
 import com.edu.exam.user.dto.UpdateProfileRequest;
@@ -28,18 +33,28 @@ import com.edu.exam.user.service.UserService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Triển khai nghiệp vụ xác thực người dùng, phát hành JWT HS256, xoay vòng và thu hồi token trên Redis.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AuthServiceImpl implements AuthService {
+
+    private static final Pattern MANAGED_PUBLIC_FILE_PATTERN = Pattern.compile(
+            "^/api/v1/files/public/([0-9a-fA-F\\-]{36})$"
+    );
 
     private final UserRepository userRepository;
     private final UserService userService;
@@ -49,6 +64,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProperties jwtProperties;
     private final TokenStoreService tokenStoreService;
     private final LoginAttemptService loginAttemptService;
+    private final FileStorageService fileStorageService;
 
     @Override
     @Transactional
@@ -151,6 +167,69 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public UserResponse updateMe(UUID currentUserId, UpdateProfileRequest request) {
         return userService.updateProfile(currentUserId, request);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UserResponse updateMyAvatar(UserPrincipal principal, MultipartFile file) {
+        String previousAvatarUrl = userService.getUserById(principal.getId()).avatarUrl();
+        FileResponse uploaded = fileStorageService.uploadFile(
+                file,
+                FileCategory.USER_AVATAR,
+                FileVisibility.PUBLIC,
+                principal
+        );
+
+        String newAvatarUrl = AppConstants.API_V1_PREFIX + "/files/public/" + uploaded.id();
+        UserResponse updated;
+        try {
+            updated = userService.updateAvatarUrl(principal.getId(), newAvatarUrl);
+        } catch (RuntimeException ex) {
+            deleteManagedFileQuietly(uploaded.id(), principal);
+            throw ex;
+        }
+
+        UUID previousFileId = extractManagedPublicFileId(previousAvatarUrl);
+        if (previousFileId != null && !previousFileId.equals(uploaded.id())) {
+            deleteManagedFileQuietly(previousFileId, principal);
+        }
+        return updated;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UserResponse deleteMyAvatar(UserPrincipal principal) {
+        String previousAvatarUrl = userService.getUserById(principal.getId()).avatarUrl();
+        UserResponse updated = userService.updateAvatarUrl(principal.getId(), null);
+
+        UUID previousFileId = extractManagedPublicFileId(previousAvatarUrl);
+        if (previousFileId != null) {
+            deleteManagedFileQuietly(previousFileId, principal);
+        }
+        return updated;
+    }
+
+    private UUID extractManagedPublicFileId(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        Matcher matcher = MANAGED_PUBLIC_FILE_PATTERN.matcher(url.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(matcher.group(1));
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private void deleteManagedFileQuietly(UUID fileId, UserPrincipal principal) {
+        try {
+            fileStorageService.deleteFile(fileId, principal);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to delete avatar file '{}' for user '{}': {}", fileId, principal.getId(), ex.getMessage());
+        }
     }
 
     @Override

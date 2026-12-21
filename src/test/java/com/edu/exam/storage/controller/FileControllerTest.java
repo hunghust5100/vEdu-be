@@ -205,6 +205,34 @@ class FileControllerTest {
     }
 
     @Test
+    void downloadPublicFile_allowsUnauthenticatedWithCacheHeaders() throws Exception {
+        UUID fileId = UUID.randomUUID();
+        byte[] imgBytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        FileDownloadPayload payload = new FileDownloadPayload(
+                fileId,
+                "avatar.png",
+                "image/png",
+                imgBytes.length,
+                "etag-pub",
+                new DownloadedObject(new ByteArrayInputStream(imgBytes), "image/png", imgBytes.length, "etag-pub")
+        );
+
+        when(fileStorageService.downloadPublicFile(fileId)).thenReturn(payload);
+
+        MvcResult mvcResult = mockMvc.perform(get("/api/v1/files/public/{id}", fileId))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("ETag", "\"etag-pub\""))
+                .andExpect(content().bytes(imgBytes));
+    }
+
+    @Test
     void deleteFile_returnsOkMessage() throws Exception {
         UserPrincipal teacher = createPrincipal(UserRole.TEACHER);
         UUID fileId = UUID.randomUUID();

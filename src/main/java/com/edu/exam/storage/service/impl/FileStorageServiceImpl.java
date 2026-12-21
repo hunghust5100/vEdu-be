@@ -321,6 +321,20 @@ public class FileStorageServiceImpl implements FileStorageService {
         assertCanRead(file, actor);
         assertActive(file);
 
+        return streamFilePayload(file);
+    }
+
+    @Override
+    public FileDownloadPayload downloadPublicFile(UUID fileId) {
+        StoredFile file = findNonDeletedOrThrow(fileId);
+        if (file.getVisibility() != FileVisibility.PUBLIC || file.getStatus() != FileStatus.ACTIVE) {
+            throw new AppException(ErrorCode.FILE_NOT_FOUND);
+        }
+
+        return streamFilePayload(file);
+    }
+
+    private FileDownloadPayload streamFilePayload(StoredFile file) {
         DownloadedObject downloaded = objectStorageClient.getObject(file.getBucket(), file.getObjectKey());
         return new FileDownloadPayload(
                 file.getId(),

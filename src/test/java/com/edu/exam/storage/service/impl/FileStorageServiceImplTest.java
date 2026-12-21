@@ -22,6 +22,7 @@ import com.edu.exam.storage.entity.FileStatus;
 import com.edu.exam.storage.entity.FileVisibility;
 import com.edu.exam.storage.entity.StoredFile;
 import com.edu.exam.storage.mapper.StoredFileMapper;
+import com.edu.exam.storage.provider.DownloadedObject;
 import com.edu.exam.storage.provider.ObjectStorageClient;
 import com.edu.exam.storage.provider.PresignedUrlResult;
 import com.edu.exam.storage.provider.PutObjectCommand;
@@ -32,6 +33,7 @@ import com.edu.exam.storage.service.ObjectKeyGenerator;
 import com.edu.exam.user.entity.User;
 import com.edu.exam.user.entity.UserRole;
 import com.edu.exam.user.entity.UserStatus;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -253,6 +255,48 @@ class FileStorageServiceImplTest {
 
         privateFile.setVisibility(FileVisibility.PUBLIC);
         assertThat(fileStorageService.getFileMetadata(fileId, student).id()).isEqualTo(fileId);
+    }
+
+    @Test
+    void downloadPublicFile_streamsPublicActiveAndHidesPrivateOrPending() {
+        UUID fileId = UUID.randomUUID();
+        byte[] bytes = new byte[]{1, 2, 3, 4};
+        StoredFile file = StoredFile.builder()
+                .originalFilename("avatar.png")
+                .bucket("exam-files")
+                .objectKey("user-avatars/2026/12/a.png")
+                .contentType("image/png")
+                .sizeBytes(bytes.length)
+                .etag("etag-1")
+                .category(FileCategory.USER_AVATAR)
+                .visibility(FileVisibility.PRIVATE)
+                .status(FileStatus.ACTIVE)
+                .ownerId(student.getId())
+                .build();
+        file.setId(fileId);
+
+        when(storedFileRepository.findById(fileId)).thenReturn(Optional.of(file));
+
+        assertThatThrownBy(() -> fileStorageService.downloadPublicFile(fileId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.FILE_NOT_FOUND);
+
+        file.setVisibility(FileVisibility.PUBLIC);
+        file.setStatus(FileStatus.PENDING_UPLOAD);
+        assertThatThrownBy(() -> fileStorageService.downloadPublicFile(fileId))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.FILE_NOT_FOUND);
+
+        file.setStatus(FileStatus.ACTIVE);
+        when(objectStorageClient.getObject("exam-files", file.getObjectKey()))
+                .thenReturn(new DownloadedObject(new ByteArrayInputStream(bytes), "image/png", bytes.length, "etag-1"));
+
+        var payload = fileStorageService.downloadPublicFile(fileId);
+        assertThat(payload.fileId()).isEqualTo(fileId);
+        assertThat(payload.contentType()).isEqualTo("image/png");
+        assertThat(payload.sizeBytes()).isEqualTo(bytes.length);
     }
 
     @Test

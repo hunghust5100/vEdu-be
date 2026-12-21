@@ -65,6 +65,11 @@ public interface FileStorageService {
 
     FileDownloadPayload downloadFile(UUID fileId, UserPrincipal actor);
 
+    /**
+     * Tải tệp tin công khai (chỉ cho phép tệp {@code visibility = PUBLIC} và {@code status = ACTIVE}).
+     */
+    FileDownloadPayload downloadPublicFile(UUID fileId);
+
     void deleteFile(UUID fileId, UserPrincipal actor);
 
     /**

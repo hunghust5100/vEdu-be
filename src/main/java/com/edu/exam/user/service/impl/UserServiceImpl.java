@@ -126,6 +126,14 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
+    public UserResponse updateAvatarUrl(UUID id, String avatarUrl) {
+        User user = findUserOrThrow(id);
+        user.setAvatarUrl(UserMapper.trimToNull(avatarUrl));
+        return userMapper.toResponse(userRepository.save(user));
+    }
+
+    @Override
+    @Transactional
     public UserResponse updateUserStatus(UUID id, UpdateUserStatusRequest request) {
         if (request.status() == UserStatus.DELETED) {
             throw new AppException(ErrorCode.INVALID_REQUEST, "Use DELETE endpoint to delete a user");

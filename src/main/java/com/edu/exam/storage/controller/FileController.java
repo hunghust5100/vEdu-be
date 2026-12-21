@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -163,6 +165,39 @@ public class FileController {
                 principal
         );
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/public/{id}")
+    @Operation(summary = "Xem/tải trực tiếp tệp tin công khai (ảnh đại diện, media công khai) với cache dài hạn")
+    public ResponseEntity<StreamingResponseBody> downloadPublicFile(
+            @PathVariable UUID id
+    ) {
+        FileDownloadPayload payload = fileStorageService.downloadPublicFile(id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(payload.contentType()));
+        headers.setContentDisposition(
+                ContentDisposition.builder("inline")
+                        .filename(payload.originalFilename(), StandardCharsets.UTF_8)
+                        .build()
+        );
+        headers.setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+        headers.set("X-Content-Type-Options", "nosniff");
+        if (payload.sizeBytes() >= 0) {
+            headers.setContentLength(payload.sizeBytes());
+        }
+        if (payload.etag() != null && !payload.etag().isBlank()) {
+            headers.setETag("\"" + payload.etag() + "\"");
+        }
+
+        StreamingResponseBody body = outputStream -> {
+            try (DownloadedObject downloaded = payload.downloadedObject()) {
+                downloaded.inputStream().transferTo(outputStream);
+            }
+        };
+
+        return ResponseEntity.ok()
+                .headers(headers)
+                .body(body);
     }
 
     @GetMapping("/{id}/download")

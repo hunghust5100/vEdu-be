@@ -50,7 +50,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/actuator/health",
-                                "/actuator/health/**"
+                                "/actuator/health/**",
+                                AppConstants.API_V1_PREFIX + "/files/public/**"
                         ).permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers(

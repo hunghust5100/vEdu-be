@@ -38,6 +38,8 @@ public interface UserService {
 
     UserResponse updateProfile(UUID id, UpdateProfileRequest request);
 
+    UserResponse updateAvatarUrl(UUID id, String avatarUrl);
+
     UserResponse updateUserStatus(UUID id, UpdateUserStatusRequest request);
 
     void changePassword(UUID id, ChangePasswordRequest request);

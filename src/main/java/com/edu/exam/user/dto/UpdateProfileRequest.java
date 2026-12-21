@@ -22,6 +22,10 @@ public record UpdateProfileRequest(
         String phoneNumber,
 
         @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
+        @Pattern(
+                regexp = "^$|^(https?://|/api/v1/files/public/[0-9a-fA-F\\-]{36}).*$",
+                message = "Avatar URL must be an http(s) URL or managed public file path"
+        )
         String avatarUrl,
 
         @Past(message = "Date of birth must be in the past")

@@ -17,8 +17,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +29,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * REST Controller xử lý đăng ký, đăng nhập, làm mới token, đăng xuất và thao tác hồ sơ cá nhân (/auth/me).
@@ -93,6 +98,26 @@ public class AuthController {
     ) {
         UserResponse response = authService.updateMe(principal.getId(), request);
         return ResponseEntity.ok(ApiResponse.ok(response, "Profile updated successfully"));
+    }
+
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('FILE_UPLOAD')")
+    @Operation(summary = "Tải lên và cập nhật ảnh đại diện cá nhân (URL cố định, tự dọn ảnh cũ)")
+    public ResponseEntity<ApiResponse<UserResponse>> updateMyAvatar(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestPart("file") MultipartFile file
+    ) {
+        UserResponse response = authService.updateMyAvatar(principal, file);
+        return ResponseEntity.ok(ApiResponse.ok(response, "Avatar updated successfully"));
+    }
+
+    @DeleteMapping("/me/avatar")
+    @Operation(summary = "Gỡ ảnh đại diện cá nhân hiện tại")
+    public ResponseEntity<ApiResponse<UserResponse>> deleteMyAvatar(
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        UserResponse response = authService.deleteMyAvatar(principal);
+        return ResponseEntity.ok(ApiResponse.ok(response, "Avatar removed successfully"));
     }
 
     @PatchMapping("/me/password")
