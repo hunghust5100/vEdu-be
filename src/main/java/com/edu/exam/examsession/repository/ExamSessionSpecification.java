@@ -54,8 +54,15 @@ public final class ExamSessionSpecification {
             }
 
             if (keyword != null && !keyword.isBlank()) {
-                String pattern = "%" + escapeLike(keyword.trim().toLowerCase(Locale.ROOT)) + "%";
-                predicates.add(cb.like(cb.lower(root.get("title")), pattern, '\\'));
+                String trimmed = keyword.trim();
+                String pattern = "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+                Predicate textMatch = cb.like(cb.lower(root.get("title")), pattern, '\\');
+                Long parsedNumber = tryParsePositiveLong(trimmed);
+                if (parsedNumber != null) {
+                    predicates.add(cb.or(textMatch, cb.equal(root.get("numericId"), parsedNumber)));
+                } else {
+                    predicates.add(textMatch);
+                }
             }
             if (scopeType != null) {
                 predicates.add(cb.equal(root.get("scopeType"), scopeType));
@@ -80,6 +87,16 @@ public final class ExamSessionSpecification {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    private static Long tryParsePositiveLong(String value) {
+        String digits = value.startsWith("#") ? value.substring(1) : value;
+        try {
+            long parsed = Long.parseLong(digits);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static String escapeLike(String raw) {

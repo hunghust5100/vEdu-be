@@ -188,6 +188,72 @@ public class QuestionServiceImpl implements QuestionService {
     }
 
     @Override
+    public PageResponse<QuestionResponse> searchQuestionsDetailed(
+            String keyword,
+            Long numericId,
+            QuestionType type,
+            String subject,
+            String grade,
+            QuestionDifficulty difficulty,
+            Integer difficultyLevel,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
+            QuestionStatus status,
+            ContentVisibility visibility,
+            String tag,
+            UUID ownerId,
+            Collection<UUID> excludeIds,
+            boolean resolveMediaUrls,
+            Pageable pageable,
+            UserPrincipal actor
+    ) {
+        QuestionDifficulty effectiveDifficulty = resolveEffectiveDifficulty(difficulty, difficultyLevel);
+        Set<UUID> allowedTopicIds = resolveAllowedTopicIds(topicId, includeSubTopics, educationLevel);
+
+        Page<Question> page = questionRepository.findAll(
+                QuestionSpecification.withFilters(
+                        keyword,
+                        numericId,
+                        type,
+                        subject,
+                        grade,
+                        effectiveDifficulty,
+                        allowedTopicIds,
+                        status,
+                        visibility,
+                        tag,
+                        ownerId,
+                        actor.getId(),
+                        canManageAll(actor),
+                        excludeIds
+                ),
+                pageable
+        );
+
+        List<Question> questions = page.getContent();
+        Map<UUID, String> resolvedUrls = Map.of();
+        if (resolveMediaUrls && !questions.isEmpty()) {
+            Set<UUID> fileIds = new LinkedHashSet<>();
+            for (Question q : questions) {
+                questionMapper.collectMediaFileIds(q, fileIds);
+            }
+            resolvedUrls = fileIds.isEmpty() ? Map.of() : contentBlockService.resolveUrls(fileIds);
+        }
+
+        Set<UUID> topicIds = questions.stream()
+                .map(Question::getTopicId)
+                .filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
+        Map<UUID, String> finalResolvedUrls = resolvedUrls;
+        return PageResponse.from(page, q -> questionMapper.toResponse(q, finalResolvedUrls, topicsById));
+    }
+
+    @Override
     @Transactional
     public QuestionResponse updateQuestion(UUID id, UpdateQuestionRequest request, UserPrincipal actor) {
         Question existing = findNonDeletedOrThrow(id);

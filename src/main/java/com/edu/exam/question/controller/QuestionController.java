@@ -127,6 +127,56 @@ public class QuestionController {
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 
+    @GetMapping("/detailed")
+    @PreAuthorize("hasAuthority('QUESTION_READ')")
+    @Operation(summary = "Tìm kiếm và phân trang ngân hàng câu hỏi kèm đầy đủ nội dung (phục vụ hiển thị card)")
+    public ResponseEntity<ApiResponse<PageResponse<QuestionResponse>>> searchQuestionsDetailed(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long numericId,
+            @RequestParam(required = false) QuestionType type,
+            @RequestParam(required = false) String subject,
+            @RequestParam(required = false) String grade,
+            @RequestParam(required = false) QuestionDifficulty difficulty,
+            @RequestParam(required = false) Integer difficultyLevel,
+            @RequestParam(required = false) UUID topicId,
+            @RequestParam(defaultValue = "true") boolean includeSubTopics,
+            @RequestParam(required = false) EducationLevel educationLevel,
+            @RequestParam(required = false) QuestionStatus status,
+            @RequestParam(required = false) ContentVisibility visibility,
+            @RequestParam(required = false) String tag,
+            @RequestParam(required = false) UUID ownerId,
+            @RequestParam(required = false) List<UUID> excludeIds,
+            @RequestParam(defaultValue = "true") boolean resolveMediaUrls,
+            @RequestParam(defaultValue = "" + AppConstants.DEFAULT_PAGE) int page,
+            @RequestParam(defaultValue = "" + AppConstants.DEFAULT_SIZE) int size,
+            @RequestParam(defaultValue = "numericId") String sortBy,
+            @RequestParam(defaultValue = AppConstants.DEFAULT_SORT_DIRECTION) String sortDir,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        Pageable pageable = buildPageable(page, size, sortBy, sortDir);
+        PageResponse<QuestionResponse> response = questionService.searchQuestionsDetailed(
+                keyword,
+                numericId,
+                type,
+                subject,
+                grade,
+                difficulty,
+                difficultyLevel,
+                topicId,
+                includeSubTopics,
+                educationLevel,
+                status,
+                visibility,
+                tag,
+                ownerId,
+                excludeIds,
+                resolveMediaUrls,
+                pageable,
+                principal
+        );
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('QUESTION_READ')")
     @Operation(summary = "Lấy chi tiết câu hỏi theo UUID")

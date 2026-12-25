@@ -208,6 +208,145 @@ public class QuestionGroupServiceImpl implements QuestionGroupService {
     }
 
     @Override
+    public PageResponse<QuestionGroupResponse> searchQuestionGroupsDetailed(
+            String keyword,
+            Long numericId,
+            String subject,
+            String grade,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
+            QuestionGroupStatus status,
+            ContentVisibility visibility,
+            String tag,
+            UUID ownerId,
+            Collection<UUID> excludeIds,
+            boolean resolveMediaUrls,
+            Pageable pageable,
+            UserPrincipal actor
+    ) {
+        Set<UUID> allowedTopicIds = resolveAllowedTopicIds(topicId, includeSubTopics, educationLevel);
+
+        Page<QuestionGroup> page = questionGroupRepository.findAll(
+                QuestionGroupSpecification.withFilters(
+                        keyword,
+                        numericId,
+                        subject,
+                        grade,
+                        allowedTopicIds,
+                        status,
+                        visibility,
+                        tag,
+                        ownerId,
+                        actor.getId(),
+                        canManageAll(actor),
+                        excludeIds
+                ),
+                pageable
+        );
+
+        List<QuestionGroup> groups = page.getContent();
+        if (groups.isEmpty()) {
+            return PageResponse.from(page, g -> toDetailResponseFromBatch(g, List.of(), Map.of(), Map.of(), Map.of()));
+        }
+
+        List<UUID> groupIds = groups.stream().map(QuestionGroup::getId).toList();
+        List<QuestionGroupItem> allItems = questionGroupItemRepository
+                .findByGroupIdInOrderByGroupIdAscOrderIndexAsc(groupIds);
+        Map<UUID, List<QuestionGroupItem>> itemsByGroupId = allItems.stream()
+                .collect(Collectors.groupingBy(QuestionGroupItem::getGroupId, LinkedHashMap::new, Collectors.toList()));
+
+        Set<UUID> questionIds = allItems.stream()
+                .map(QuestionGroupItem::getQuestionId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, Question> questionsById = questionIds.isEmpty()
+                ? Map.of()
+                : questionRepository.findAllByIdInAndStatusNot(questionIds, QuestionStatus.DELETED)
+                        .stream()
+                        .collect(Collectors.toMap(Question::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+
+        Map<UUID, String> resolvedUrls = Map.of();
+        if (resolveMediaUrls) {
+            Set<UUID> fileIds = new LinkedHashSet<>();
+            for (QuestionGroup g : groups) {
+                contentBlockService.collectFileIds(g.getIntroduction(), fileIds);
+            }
+            for (Question q : questionsById.values()) {
+                questionMapper.collectMediaFileIds(q, fileIds);
+            }
+            resolvedUrls = fileIds.isEmpty() ? Map.of() : contentBlockService.resolveUrls(fileIds);
+        }
+
+        Set<UUID> topicIds = new LinkedHashSet<>();
+        for (QuestionGroup g : groups) {
+            if (g.getTopicId() != null) {
+                topicIds.add(g.getTopicId());
+            }
+        }
+        for (Question q : questionsById.values()) {
+            if (q.getTopicId() != null) {
+                topicIds.add(q.getTopicId());
+            }
+        }
+        Map<UUID, TopicBriefResponse> topicsById = topicIds.isEmpty()
+                ? Map.of()
+                : topicService.findBriefsByIds(topicIds);
+
+        Map<UUID, String> finalResolvedUrls = resolvedUrls;
+        return PageResponse.from(page, group -> toDetailResponseFromBatch(
+                group,
+                itemsByGroupId.getOrDefault(group.getId(), List.of()),
+                questionsById,
+                finalResolvedUrls,
+                topicsById
+        ));
+    }
+
+    private QuestionGroupResponse toDetailResponseFromBatch(
+            QuestionGroup group,
+            List<QuestionGroupItem> items,
+            Map<UUID, Question> questionsById,
+            Map<UUID, String> resolvedUrls,
+            Map<UUID, TopicBriefResponse> topicsById
+    ) {
+        List<QuestionGroupItemResponse> itemResponses = new ArrayList<>();
+        for (QuestionGroupItem item : items) {
+            Question question = questionsById.get(item.getQuestionId());
+            if (question == null) {
+                continue;
+            }
+            itemResponses.add(new QuestionGroupItemResponse(
+                    item.getId(),
+                    item.getOrderIndex(),
+                    item.getPointsOverride(),
+                    questionMapper.toResponse(question, resolvedUrls, topicsById)
+            ));
+        }
+
+        List<ContentBlock> intro = contentBlockService.enrichMediaUrls(group.getIntroduction(), resolvedUrls);
+        return new QuestionGroupResponse(
+                group.getId(),
+                group.getNumericId(),
+                group.getLabel(),
+                group.getTitle(),
+                intro,
+                group.getDefaultPoints(),
+                group.getSubject(),
+                group.getGrade(),
+                group.getTopicId() != null ? topicsById.get(group.getTopicId()) : null,
+                group.getTags() != null ? group.getTags() : List.of(),
+                group.getStatus(),
+                group.getVisibility(),
+                group.getOwnerId(),
+                group.getSourceMeta(),
+                group.getVersion(),
+                itemResponses,
+                group.getCreatedAt(),
+                group.getUpdatedAt()
+        );
+    }
+
+    @Override
     @Transactional
     public QuestionGroupResponse updateQuestionGroup(
             UUID id,

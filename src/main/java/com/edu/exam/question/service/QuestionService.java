@@ -52,6 +52,27 @@ public interface QuestionService {
             UserPrincipal actor
     );
 
+    PageResponse<QuestionResponse> searchQuestionsDetailed(
+            String keyword,
+            Long numericId,
+            QuestionType type,
+            String subject,
+            String grade,
+            QuestionDifficulty difficulty,
+            Integer difficultyLevel,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
+            QuestionStatus status,
+            ContentVisibility visibility,
+            String tag,
+            UUID ownerId,
+            Collection<UUID> excludeIds,
+            boolean resolveMediaUrls,
+            Pageable pageable,
+            UserPrincipal actor
+    );
+
     QuestionResponse updateQuestion(UUID id, UpdateQuestionRequest request, UserPrincipal actor);
 
     QuestionResponse cloneQuestion(UUID id, UserPrincipal actor);

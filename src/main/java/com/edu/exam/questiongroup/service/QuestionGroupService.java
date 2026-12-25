@@ -49,6 +49,24 @@ public interface QuestionGroupService {
             UserPrincipal actor
     );
 
+    PageResponse<QuestionGroupResponse> searchQuestionGroupsDetailed(
+            String keyword,
+            Long numericId,
+            String subject,
+            String grade,
+            UUID topicId,
+            boolean includeSubTopics,
+            EducationLevel educationLevel,
+            QuestionGroupStatus status,
+            ContentVisibility visibility,
+            String tag,
+            UUID ownerId,
+            Collection<UUID> excludeIds,
+            boolean resolveMediaUrls,
+            Pageable pageable,
+            UserPrincipal actor
+    );
+
     QuestionGroupResponse updateQuestionGroup(UUID id, UpdateQuestionGroupRequest request, UserPrincipal actor);
 
     QuestionGroupResponse addQuestionsToGroup(UUID groupId, AddGroupQuestionsRequest request, UserPrincipal actor);
